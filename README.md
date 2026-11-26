@@ -82,7 +82,10 @@ assets/characters/
     ├── crouch.tres                          ← AnimationLibrary: idle, walk 8 hướng, turn 90/180 khi ngồi (Bước 19)
     ├── source/reloading/reloading.blend      ← clip nạp đạn Mixamo đã chuẩn hoá (Bước 25)
     ├── clips/rifle_upper/reload.res          ← clip nạp đạn 3.33 s, không loop
-    └── reload.res                           ← AnimationLibrary "reload" → clip tên `reload/reload`
+    ├── reload.res                           ← AnimationLibrary "reload" → clip tên `reload/reload`
+    ├── source/aiming/aiming.blend            ← tư thế ngắm Mixamo (Bước 26)
+    ├── clips/aiming/aiming.res               ← clip ngắm, Loop Linear
+    └── aiming.res                           ← AnimationLibrary "aiming" → clip tên `aiming/aiming`
 assets/weapons/source/scar_l.blend            ← súng SCAR-L đã chuẩn hoá: mét, nòng +Y, gốc ở báng cầm (Bước 21)
 assets/weapons/ammo/
 ├── casing_556.blend                          ← vỏ đạn 5.56 (44.7 mm) tách từ FBX SCAR (Bước 24)
@@ -116,6 +119,7 @@ scripts/
 │   ├── humanoid_character.gd                 ← di chuyển, luật xoay, AnimationTree (dùng chung player/AI)
 │   ├── spine_twist_modifier.gd               ← xoay thân trên theo hướng ngắm
 │   ├── lean_modifier.gd                      ← nghiêng nửa thân trên theo hướng màn hình khi giữ Q / E (Bước 20)
+│   ├── aim_correction_modifier.gd            ← chỉnh nòng chĩa đúng hướng đạn bay khi ngắm (Bước 26)
 │   └── left_hand_ik_modifier.gd              ← (@tool) IK tay trái bám ốp súng + ngón tay nắm (Bước 21)
 ├── weapons/
 │   ├── weapon_data.gd                        ← Resource thông số súng (Bước 22)
@@ -1717,7 +1721,7 @@ Test headless + chụp màn hình game thật:
 | Giữ chuột trái | Lửa chớp khoảng 10 lần/giây, mỗi lần một hình. Khói dày dần |
 | Vừa bắn vừa xoay / chạy | Khói ở lại chỗ cũ, không quét theo nòng |
 
-**Đã biết:** lúc đứng yên, lửa phụt theo **nòng súng** (clip idle cầm súng chúc chéo), còn tia đạn đi theo **hướng chuột**. Sẽ hết khi làm **D5** (tư thế giương súng).
+**Đã sửa ở Bước 26:** trước đây, lúc đứng yên, lửa phụt theo **nòng súng** (clip idle cầm súng chúc chéo), còn tia đạn đi theo **hướng chuột**. Giờ khi ngắm (hoặc bóp cò), súng giơ lên và `AimCorrectionModifier` xoay nòng trùng đường đạn.
 
 ---
 
@@ -1957,6 +1961,7 @@ Trước đây root của AnimationTree là StateMachine. Giờ root là **Blend
 StateMachine (locomotion_states.tres) ──────────────► Reload (OneShot) in ──► Output
 ReloadClip ("reload/reload") ─► ReloadSpeed (TimeScale) ─► Reload  shot
 ```
+> Bước 26 chèn thêm hai lớp ngắm `AimStance` → `Aim` vào giữa `StateMachine` và `Reload` (sơ đồ đầy đủ ở 26.3).
 1. `AnimationTree` → **Tree Root** → chuột phải → **Save As** → `scenes/characters/swat/locomotion_states.tres` (giữ StateMachine cũ thành file).
 2. **Tree Root** → **New AnimationNodeBlendTree**. Trong panel AnimationTree:
    - chuột phải → **Load…** → `locomotion_states.tres` → đổi tên **`StateMachine`**;
@@ -2039,6 +2044,186 @@ Thiết kế:
 | R khi băng đầy hoặc hết dự trữ | Không có gì xảy ra |
 
 **Đã biết:** clip Mixamo làm cho súng khác, nên lúc lắp, tay trái cách khe băng SCAR khoảng 15–20 cm. Băng "nhảy" một đoạn ngắn. Camera cao nên khó thấy. Muốn khít thì cần IK kéo tay trái tới khe băng đạn trong đoạn lắp.
+
+---
+
+## Bước 26: Tư thế ngắm (chuột phải: Hold / Toggle) + chỉnh nòng thẳng hàng với đường đạn
+
+Kết quả của bước này:
+- Giữ (hoặc bấm bật / tắt) **chuột phải**: súng giơ lên áp vai trong 0.15 s. Chân vẫn đi, ngồi, xoay như cũ.
+- Bấm **chuột trái** khi súng đang hạ: tự giơ súng lên rồi mới bắn. Thả cò thì giữ tư thế ngắm thêm 0.6 s rồi hạ.
+- Đứng yên mà ngắm: súng đứng im, không lắc theo hông của clip idle.
+- Nòng súng luôn chĩa **đúng hướng đạn bay**, kể cả khi đi ngang, ngồi, nghiêng. Lửa đầu nòng cũng phụt đúng theo tia đạn.
+
+### 26.1 Clip `aiming`
+1. Mixamo: clip ngắm cầm rifle → chuẩn hoá như Bước 6 → `assets/characters/animations/humanoid/source/aiming/aiming.blend`.
+2. Godot import → clip `clips/aiming/aiming.res`. Mở **Advanced Import Settings** → **Animation → `mixamo_com`** → **Loop Mode = Linear** → **Reimport**.
+3. AnimationLibrary `assets/characters/animations/humanoid/aiming.res`. Gắn vào `Model/AnimationPlayer` với tên **`aiming`**, nên tên đầy đủ của clip là **`aiming/aiming`**.
+
+Đo trên nhân vật:
+
+| | Clip idle | Clip aiming |
+|---|---|---|
+| Nòng | Chúc khoảng 24°, quét ngang nhiều | Gần như ngang, chĩa thẳng về trước |
+| Độ cao nòng | Khoảng 1.0 m | Khoảng 1.45 m (áp vai) |
+| Chuyển động | Hông xoay qua lại tới **±45°** (đứng nhìn quanh) | Gần như đứng yên, chỉ thở |
+
+Clip aiming là một **tư thế cố định**, nên được trộn lên trên các clip di chuyển như một lớp.
+
+### 26.2 Vì sao ngắm bằng chuột phải
+Nếu nút ngắm trùng nút bắn (chuột trái) thì ở chế độ Toggle, mỗi lần bấm bắn lại bật / tắt ngắm. Vì vậy:
+
+| Nút | Việc |
+|---|---|
+| **Chuột phải** (`aim`) | Ngắm. `Aim Mode` = **Hold** (giữ để ngắm) hoặc **Toggle** (bấm bật, bấm lại tắt) |
+| **Chuột trái** (`shoot`) | Bắn. Súng đang hạ thì tự giơ lên rồi mới bắn (`aim_on_fire`) |
+
+**Input Map:** thêm `aim` = **Right Mouse Button**.
+
+### 26.3 AnimationTree: 2 lớp ngắm
+```
+StateMachine ─► AimStance (Blend2, CẢ NGƯỜI) ─► Aim (Blend2, THÂN TRÊN) ─► Reload (OneShot) ─► Output
+AimStancePose ("aiming/aiming") ─┘              AimPose ("aiming/aiming") ─┘   ReloadSpeed ─┘
+```
+
+| Node | Loại | Filter | Khi nào lên 1 |
+|---|---|---|---|
+| `Aim` | Blend2 | Spine + mọi xương con (đặt bằng code) | Đang ngắm, mọi tư thế |
+| `AimStance` | Blend2 | **Không** filter | Đang ngắm **và đứng yên** (không đi, không ngồi, không xoay chân) |
+
+**Vì sao cần `AimStance`:** clip idle xoay **Hips** tới ±45°. Lớp `Aim` chỉ thay xương từ `Spine` trở lên, mà `Spine` là con của `Hips`. Nên dù thân trên đã theo tư thế ngắm, cả nửa người trên vẫn bị hông kéo theo, và súng quét khoảng 120°. Đứng yên thì dùng tư thế ngắm cho cả người: clip aiming vốn là tư thế đứng, nên chân khớp hoàn toàn. Khi đi, ngồi, hoặc xoay chân tại chỗ, chân vẫn theo state machine.
+
+**Vì sao 2 node clip giống nhau** (`AimPose`, `AimStancePose`): BlendTree **không cho một node nối ra hai chỗ** (lỗi `Condition "output == p_output_node" is true`).
+
+**Thao tác:** `swat_character.tscn` → `AnimationTree` → panel AnimationTree:
+1. Chuột phải → **Add Animation** ×2 → đổi tên `AimPose` và `AimStancePose` → chọn clip `aiming/aiming` cho cả hai.
+2. Chuột phải → **Add Blend2** ×2 → đổi tên `Aim` và `AimStance` (code tìm theo đúng tên này, cẩn thận dấu cách thừa).
+3. Gỡ dây `StateMachine` → `Reload` (in). Nối như sơ đồ trên.
+4. **Không** bật Filter bằng tay: `_setup_upper_body_filter()` tự lọc cho mọi node trong `UPPER_BODY_NODES = [Aim, Reload]`.
+
+### 26.4 Code nhân vật (`humanoid_character.gd`)
+| Thêm | Ý nghĩa |
+|---|---|
+| Nhóm export **Aim**: `aim_raise_time` 0.15, `aim_on_fire` true, `aim_hold_after_fire` 0.6, `fire_aim_threshold` 0.9, `aim_stance_time` 0.25 | Xem 26.7 |
+| `is_aiming` | Controller / AI bật khi muốn ngắm |
+| `aim_amount` | 0 = súng hạ, 1 = ngắm. HUD / tâm ngắm đọc được |
+| `AIM_BLEND_PATH`, `AIM_STANCE_PATH`, `UPPER_BODY_NODES` | Đường dẫn tham số, danh sách node thân trên |
+| `_is_sprinting()` | Dùng chung cho ngắm, bắn, label |
+| `_update_aim(delta)` (gọi trước `_update_weapon`) | Xem dưới |
+| `_update_weapon()` | `can_fire = not sprinting and (not aim_on_fire or aim_amount >= fire_aim_threshold)` |
+| Label debug | `AIM 56%` khi đang giơ súng |
+
+```gdscript
+# _update_aim(delta), rút gọn
+want = (is_aiming or vừa bóp cò) and not sprinting and not reloading
+aim_amount = move_toward(aim_amount, want ? 1 : 0, delta / aim_raise_time)   # tốc độ giơ súng đều
+aim_weight = smoothstep(0, 1, aim_amount)                                    # mềm ở hai đầu
+Aim/blend_amount       = aim_weight
+standing_still         = đứng yên and state Locomotion and not crouching and not turning
+_aim_stance            = move_toward(_aim_stance, standing_still ? 1 : 0, delta / aim_stance_time)
+AimStance/blend_amount = aim_weight * smoothstep(0, 1, _aim_stance)
+_aim_correction.weight = aim_weight      # 26.6
+```
+
+**Giơ xong mới bắn:** trong lúc giơ súng, `can_fire` là false. Súng thấy cò "vừa được bóp" đúng frame giơ xong, nên chế độ SEMI vẫn ăn phát đầu. Từ tư thế hạ, phát đầu ra sau **0.15 s**.
+
+**Nạp đạn:** hạ tư thế ngắm (OneShot Reload đè lên thân trên). Nạp xong mà vẫn giữ chuột phải thì tự giơ lại.
+
+### 26.5 Code controller (`player_controller.gd`)
+```gdscript
+enum AimMode { HOLD, TOGGLE }
+@export var aim_mode := AimMode.HOLD
+var _aim_toggled := false
+
+# _physics_process
+character.is_aiming = _get_aim_input()
+
+func _get_aim_input() -> bool:
+	if aim_mode == AimMode.HOLD:
+		return Input.is_action_pressed("aim")
+	if Input.is_action_just_pressed("aim"):
+		_aim_toggled = not _aim_toggled
+	if character.is_running:
+		_aim_toggled = false          # Toggle: chạy thì hạ súng, muốn ngắm lại phải bấm lại
+	return _aim_toggled
+```
+Nhân vật không biết Hold hay Toggle, chỉ nhận `is_aiming`. AI sau này chỉ cần đặt `is_aiming = true`.
+
+**Chọn chế độ:** `player.tscn` → root `Player` → **Aim Mode**.
+
+### 26.6 Chỉnh nòng: `AimCorrectionModifier`
+Dù đã có tư thế ngắm, nòng vẫn lệch đường đạn vì ba lý do:
+- Clip aiming làm cho súng khác (lệch khoảng 5°).
+- Clip đi ngang xoay hông theo nhịp bước.
+- `SpineTwistModifier` chỉ xoay **ngực** về hướng chuột, không biết súng nằm lệch bên vai phải.
+
+**`scripts/characters/aim_correction_modifier.gd`** (class `AimCorrectionModifier`), tạo bằng code trong `_ready`:
+```
+SpineTwist (ngực theo chuột) → Lean (Q/E) → AimCorrection (chỉnh nòng) → LeftHandIK (tay trái bám súng, luôn cuối)
+```
+
+Mỗi frame:
+1. **Vị trí + hướng nòng thật**, tính từ xương `RightHand` đã qua các modifier trước:
+   - `skeleton.global_transform * get_bone_global_pose(RightHand) * hand_to_muzzle`;
+   - `hand_to_muzzle = attachment.global_transform⁻¹ * muzzle.global_transform`, lấy từ cây node.
+   - Không đọc thẳng `Muzzle.global_transform`, vì `BoneAttachment3D` chỉ cập nhật **sau khi mọi modifier chạy xong**.
+2. **Hướng cần có**, cùng công thức với `Weapon._shot_direction`: chĩa NGANG theo hướng `aim_point`, hoặc thẳng vào điểm khi `aim_at_point`.
+3. **Giải góc xoay ngang có tính độ lệch vai.** Súng cách trục cột sống khoảng 17 cm, nên xoay cột sống thì nòng dời chỗ. Khi xoay quanh trục đứng, khoảng cách vuông góc `h` từ tâm xoay tới đường nòng **không đổi**. Đường nòng mới phải đi qua đích, nên:
+   ```
+   góc nòng = góc(tâm xoay → đích) + asin(h / khoảng cách tâm → đích)
+   ```
+   Tâm xoay = trung bình vị trí `Spine` / `Chest` / `UpperChest` theo tỉ lệ góc.
+4. Chia góc cho `Spine` 0.2, `Chest` 0.3, `UpperChest` 0.5: xoay ngang (quanh trục đứng) trước, ngẩng / chúc (quanh trục ngang bên phải nòng) sau. Lặp 3 lần cho khít phần ngẩng / chúc.
+5. `weight` = mức ngắm: **súng hạ thì không chỉnh**, nên tư thế idle cầm súng chúc xuống giữ nguyên.
+
+**Vì sao không dùng vòng lặp đơn thuần:** bản đầu chỉ tính hướng đích một lần từ vị trí nòng ban đầu, nên ngắm 5 m còn lệch 1.5°, ngắm 2 m còn lệch 7°. Có công thức `asin(h / r)` thì ngắm 2 m chỉ còn 0.4°.
+
+**Tránh giật:**
+- Cần chỉnh quá `max_angle` thì **giới hạn ở `max_angle`**, không bỏ qua (bỏ qua sẽ làm súng nhảy qua lại).
+- Chuột sát nòng thì chỉnh giảm dần (`smoothstep(min_distance, min_distance + 0.6, khoảng cách)`).
+
+### 26.7 Thông số để chỉnh
+**`SwatCharacter` → nhóm Aim:**
+
+| Thông số | Mặc định | Muốn |
+|---|---|---|
+| `aim_raise_time` | 0.15 s | Giơ / hạ súng nhanh hay chậm |
+| `aim_on_fire` | bật | Tắt để bắn ngay từ tư thế hạ (bắn từ hông) |
+| `aim_hold_after_fire` | 0.6 s | Thả cò là hạ súng ngay, hoặc giữ lâu hơn |
+| `fire_aim_threshold` | 0.9 | Giảm để bắn sớm hơn khi súng còn đang giơ |
+| `aim_stance_time` | 0.25 s (`player.tscn` đang đặt 0.1) | Chân chuyển giữa tư thế ngắm và clip đi nhanh hay chậm khi bắt đầu / dừng bước |
+
+**`AimCorrectionModifier`** (export trong code):
+
+| Thông số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `bone_weights` | Spine 0.2, Chest 0.3, UpperChest 0.5 | Chia góc chỉnh cho các đốt lưng |
+| `max_angle` | 40° | Chỉnh tối đa. Đi lùi chéo cần nhiều hơn nên còn lệch khoảng 11°. Tăng lên 55–60 thì khít hơn nhưng lưng vặn nhiều |
+| `min_distance` | 0.6 m | Chuột gần nòng hơn thế thì không chỉnh, từ 0.6 tới 1.2 m chỉnh tăng dần |
+| `iterations` | 3 | Số vòng làm khít |
+
+### 26.8 Kiểm tra (F6 `test_player.tscn`)
+| Thao tác | Mong đợi |
+|---|---|
+| Giữ chuột phải (Hold) | Súng giơ lên áp vai trong khoảng 0.15 s, label `AIM 100%`. Thả thì hạ |
+| Đứng yên, giữ chuột phải 10 s | Súng đứng im (lắc dưới 1°). Không ngắm thì vẫn theo clip idle |
+| Rê chuột quanh người khi ngắm | Tia đạn debug **trùng với nòng súng** |
+| Súng đang hạ, bấm chuột trái | Phát đầu sau 0.15 s, sau đó 10 phát/giây, lửa phụt đúng theo tia đạn |
+| Toggle: click phải 1 lần / thêm lần nữa | Ngắm và giữ nguyên / hạ súng |
+| Ngắm rồi bấm R | Súng hạ, thân trên nạp. Nạp xong vẫn giữ chuột phải thì tự giơ lại |
+| Ngắm rồi Shift chạy | Hạ súng, label `(sprint)` |
+| Vừa đi / ngồi / nghiêng vừa ngắm | Chân bước bình thường, nòng bám chuột, tay trái ở ốp súng |
+
+Số đo được (góc lệch giữa nòng và đường đạn):
+
+| Tình huống | Không chỉnh nòng | Có chỉnh nòng |
+|---|---|---|
+| Đứng, ngắm 5 m / 2 m | 7.4° / 13.5° | **0.0° / 0.4°** |
+| Đứng, chuột lệch 30° | 6.6° | **0.0°** |
+| Chuột đè lên hộp thấp 4 m | 17.1° | **0.3°** |
+| Ngồi, ngắm 5 m | 7.8° | **0.0°** |
+| Đi ngang / đi tới | 25° / 16° | **0.0° / 0.0°** |
+| Đi lùi chéo / ngồi đi ngang | 47° | 2–3° (tối đa khoảng 11°, do giới hạn `max_angle`) |
 
 ---
 
@@ -2183,6 +2368,12 @@ Blender tạo file `.blend1` mỗi lần lưu đè. Quy tắc LFS `*.blend` khô
 | Đổi sang BlendTree xong nhân vật đứng đơ | Đường dẫn tham số thiếu `StateMachine/` | Cập nhật 5 hằng số (25.5) |
 | Nạp đạn mà chân cũng diễn clip nạp | Filter của OneShot chưa bật | Kiểm tra cảnh báo `chưa có OneShot 'Reload'` ở Output (25.6) |
 | Không thấy băng trong tay trái | Không có node tên đúng `MagSocket` dưới xương LeftHand | 25.7. Output có cảnh báo `không tìm thấy 'MagSocket'` |
+| Giữ chuột phải mà súng không giơ lên | Thiếu action `aim`, hoặc node `Aim` / `AimPose` sai tên (vd thừa dấu cách) | 26.2, 26.3. Output có cảnh báo `chưa có node 'Aim'` |
+| Đứng yên ngắm mà súng vẫn lắc qua lại | Thiếu `AimStance`: hông của clip idle xoay ±45° kéo cả thân trên | 26.3 |
+| Thêm node trong BlendTree xong toàn bộ animation đứng hình | Một node nối ra hai chỗ (`output == p_output_node`) hoặc còn cổng chưa nối | Mỗi Blend2 dùng một node clip riêng (26.3) |
+| Bấm chuột trái có độ trễ trước phát đầu | Đúng thiết kế: giơ súng xong mới bắn | Giảm `aim_raise_time` / `fire_aim_threshold`, hoặc tắt `aim_on_fire` (26.7) |
+| Nòng lệch tia đạn khi ngắm | `AimCorrectionModifier` chưa chạy | Godot chưa quét class mới: Project → Reload Current Project. Thứ tự modifier phải là Twist → Lean → AimCorrection → LeftHandIK (26.6) |
+| Súng giật khi chuột lướt sát người | Điểm ngắm quá gần nòng | Tăng `min_distance` (26.7) |
 
 ---
 
@@ -2194,7 +2385,7 @@ Blender tạo file `.blend1` mỗi lần lưu đè. Quy tắc LFS `*.blend` khô
 | 1 | Pipeline animation: idle, walk 8 hướng, sprint 8 hướng, turn trái/phải, In Place + đưa về tâm, 1 BoneMap, library `locomotion`, script Blender (batch import) | ✅ |
 | 2 | Scene nhân vật: `swat_character.tscn`, AnimationTree (BlendSpace2D), `humanoid_character.gd`, scene test | ✅ |
 | 3 | Điều khiển người chơi: ngắm theo chuột, camera đi theo, WASD theo camera, xoay thân trên (`SpineTwistModifier`), xoay tại chỗ theo Spine (Turn 90/180, BlendSpace1D `TurnInPlace`, curve góc Spine), sprint 8 hướng (Shift), camera mượt (Physics Interpolation), ngồi (C: idle, đi 8 hướng, xoay 90/180, library `crouch`), nghiêng người (Q / E, `LeanModifier`) | ✅ |
-| 4 | Vũ khí: model SCAR-L chuẩn hoá ✅, gắn vào tay (`BoneAttachment3D`) ✅, IK tay trái + ngón tay nắm súng (`LeftHandIKModifier`, xem trước trong editor) ✅, `WeaponData` + bắn hitscan (D1–D2) ✅, lửa đầu nòng + khói từ VFX EXR (D4.2) ✅, vỏ đạn văng ra animation + physics, khoá nòng giật ✅, nạp đạn: logic, OneShot thân trên, băng rơi / băng trong tay (R1–R5) ✅, nạp khi rỗng + kéo khoá nòng (R6), HUD đạn (R7), signal normal (D4.1), vệt đạn, tia lửa chỗ trúng, âm thanh, rung camera, tâm ngắm (D4.3–D4.7), mục tiêu + sát thương (D3), tư thế giương súng (D5), toả đạn / giật (D6) | 🔄 Đang làm |
+| 4 | Vũ khí: model SCAR-L chuẩn hoá ✅, gắn vào tay (`BoneAttachment3D`) ✅, IK tay trái + ngón tay nắm súng (`LeftHandIKModifier`, xem trước trong editor) ✅, `WeaponData` + bắn hitscan (D1–D2) ✅, lửa đầu nòng + khói từ VFX EXR (D4.2) ✅, vỏ đạn văng ra animation + physics, khoá nòng giật ✅, nạp đạn: logic, OneShot thân trên, băng rơi / băng trong tay (R1–R5) ✅, tư thế ngắm (chuột phải Hold / Toggle, tự giơ súng khi bắn, `AimStance` cả người khi đứng yên) + chỉnh nòng thẳng hàng đường đạn (`AimCorrectionModifier`) (D5) ✅, nạp khi rỗng + kéo khoá nòng (R6), HUD đạn (R7), signal normal (D4.1), vệt đạn, tia lửa chỗ trúng, âm thanh, rung camera, tâm ngắm (D4.3–D4.7), mục tiêu + sát thương (D3), toả đạn / giật (D6) | 🔄 Đang làm |
 | 5 | Chiến đấu: máu, hitbox/hurtbox, animation thân trên (bắn, nạp đạn, trúng đạn, chết) | ⬜ |
 | 6 | Kẻ địch: Navigation, AI (dùng lại `HumanoidCharacter`, chỉ thay controller) | ⬜ |
 | 7 | Vòng lặp game: wave, HUD, menu | ⬜ |
