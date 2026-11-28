@@ -97,7 +97,9 @@ assets/effects/
 │   ├── muzzle_side.png, muzzle_front.png      ← lửa đầu nòng, 1 khung (từ EXR FX Elements, Bước 23)
 │   ├── smoke_side/0001…0010.png               ← chuỗi khói side 512×256
 │   └── smoke_front/0001,0003…0039.png         ← chuỗi khói front 256×256
-└── shaders/smoke_flipbook.gdshader           ← khói: trộn 2 khung (frame blending), billboard
+└── shaders/
+    ├── smoke_flipbook.gdshader                ← khói: trộn 2 khung (frame blending), billboard
+    └── tracer.gdshader                        ← vệt đạn: kéo dài quad dọc trục bay, billboard quanh trục, gradient / texture (Bước 27)
 data/weapons/scar_l.tres                      ← WeaponData của SCAR-L (Bước 22)
 scenes/
 ├── characters/swat/
@@ -105,11 +107,12 @@ scenes/
 │   ├── swat_character.tscn                   ← nhân vật hoàn chỉnh: thân, collision, AnimationTree (BlendTree)
 │   └── locomotion_states.tres                ← StateMachine di chuyển, tách ra file riêng (Bước 25)
 ├── weapons/
-│   ├── scar_l.tscn                           ← scene súng + weapon.gd + MuzzleFlash + EjectPort + GunAnimator + MagazineHandler
+│   ├── scar_l.tscn                           ← scene súng + weapon.gd + MuzzleFlash + EjectPort + GunAnimator + MagazineHandler + TracerSpawner
 │   └── shell_casing.tscn                     ← một vỏ đạn: RigidBody3D + clip "eject" (Bước 24)
 ├── effects/
 │   ├── muzzle_flash.tscn                     ← lửa: 2 tấm side xếp chéo + front billboard + đèn (Bước 23)
-│   └── muzzle_smoke.tscn                     ← một đám khói, tạo mới mỗi phát, thả vào thế giới (Bước 23)
+│   ├── muzzle_smoke.tscn                     ← một đám khói, tạo mới mỗi phát, thả vào thế giới (Bước 23)
+│   └── tracer.tscn                           ← một vệt đạn: QuadMesh + tracer.gdshader (Bước 27)
 ├── player/player.tscn                        ← người chơi: SwatCharacter + controller + camera
 └── tests/
     ├── test_character.tscn                   ← test di chuyển (Giai đoạn 2)
@@ -126,10 +129,12 @@ scripts/
 │   ├── weapon.gd                             ← bóp cò, nhịp bắn, hitscan, nạp đạn, các signal (Bước 22, 25)
 │   ├── shell_ejector.gd                      ← (trên EjectPort) phát clip khoá nòng, tạo vỏ, giới hạn 40 vỏ (Bước 24)
 │   ├── shell_casing.gd                       ← vỏ đạn: animation → physics → tự huỷ (Bước 24)
-│   └── magazine_handler.gd                   ← (@tool) băng cũ rơi, băng mới trong tay trái khi nạp (Bước 25)
+│   ├── magazine_handler.gd                   ← (@tool) băng cũ rơi, băng mới trong tay trái khi nạp (Bước 25)
+│   └── tracer_spawner.gd                     ← nghe `fired`, tạo vệt đạn (Bước 27)
 ├── effects/
 │   ├── muzzle_flash.gd                       ← (@tool) chớp lửa mỗi phát + nhả khói (Bước 23)
-│   └── muzzle_smoke.gd                       ← chuỗi khói: chọn khung, trôi, nở, tan, tự huỷ (Bước 23)
+│   ├── muzzle_smoke.gd                       ← chuỗi khói: chọn khung, trôi, nở, tan, tự huỷ (Bước 23)
+│   └── tracer.gd                             ← vệt đạn bay từ nòng tới điểm trúng, tự xoá (Bước 27)
 ├── player/player_controller.gd               ← đọc WASD + chuột, ra lệnh cho nhân vật
 ├── camera/top_down_camera.gd                 ← camera bám theo nhân vật
 └── tests/test_character_driver.gd            ← đọc WASD cho scene test cũ
@@ -2227,6 +2232,109 @@ Số đo được (góc lệch giữa nòng và đường đạn):
 
 ---
 
+## Bước 27: Vệt đạn (tracer, D4.3)
+
+Kết quả của bước này:
+- Mỗi phát bắn, một vệt sáng (đầu trắng, đuôi cam, có Glow) lao từ **đầu nòng** tới điểm trúng.
+- Bắn vào tường hay hộp: vệt dừng đúng mặt vật, ngắn dần rồi biến mất, không xuyên qua.
+- Hình vệt do shader tự vẽ. Có sẵn ô để gắn **texture VFX** sau này, đổi qua lại bằng một click.
+
+### 27.1 Chọn kiểu vệt đạn
+| Kiểu | Đánh giá |
+|---|---|
+| Tia laser tức thời (đường thẳng hiện ra rồi mờ) | Dễ làm, nhưng trông như laser |
+| **Đầu đạn sáng bay** (đã chọn) | Vệt dài vài mét lao đi rất nhanh. Thấy được hướng bắn, có cảm giác tốc độ |
+| Ribbon khói theo đường bay | Đẹp nhưng nặng hơn, để sau |
+
+Vệt đạn **chỉ là hiệu ứng nhìn**: trúng hay trượt vẫn do hitscan của `Weapon` quyết định ngay lúc bắn.
+
+**Tốc độ bay giả:** đạn thật bay khoảng 900 m/s, tức chưa tới 1 frame ở cự ly 10 m, nên không ai kịp thấy. Đo thực tế: 250 m/s ở cự ly 8 m chỉ sống **2 frame**, vẫn khó thấy. **120 m/s** thì sống khoảng 5 frame, mà vẫn ngắn hơn khoảng cách giữa hai phát (0.1 s).
+
+**Texture VFX:** vệt đạn phải bay trong không gian 3D theo hướng bắn, nên VFX tải về chỉ dùng làm **ảnh dán lên tấm quad**. Phần bay do script lo. Nên chọn ảnh tĩnh, vệt nằm ngang, nền đen hoặc có alpha. Các chuỗi "bullet tracer" để dựng phim (vệt bay ngang qua khung hình) chỉ dùng được 1 khung. Gợi ý nguồn: Kenney Particle Pack (CC0), hoặc FX Elements / ActionVFX (xử lý EXR như 23.3).
+
+### 27.2 Cấu trúc
+```
+Weapon.fired(from, to, collider)                     ← không phải sửa weapon.gd
+  └─► TracerSpawner (Node, con của root scar_l)
+        • cứ tracer_every phát tạo 1 vệt, thả vào thế giới (không đi theo súng)
+              └─► Tracer (MeshInstance3D, scenes/effects/tracer.tscn)
+                    • QuadMesh 1×1 + ShaderMaterial (tracer.gdshader)
+                    • _process: đầu vệt bay tới `to`, đuôi đuổi theo → hết thì queue_free
+                    • signal arrived(position) khi đầu vệt chạm đích (dùng cho D4.4: tia lửa chỗ trúng)
+```
+
+### 27.3 Shader `assets/effects/shaders/tracer.gdshader`
+`render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform`
+
+| Phần | Cách làm |
+|---|---|
+| Kéo dài tấm quad | `skip_vertex_transform`: shader tự tính toạ độ từng đỉnh. `VERTEX.y` (−0.5..0.5) nhân `tracer_length` dọc theo trục bay (−Z của node), `VERTEX.x` nhân `width` theo chiều ngang |
+| Billboard quanh trục bay | Chiều ngang = `cross(trục bay, hướng tới camera)`, nên mặt vệt luôn hướng về camera. Nhìn từ trên cao vẫn thấy rõ, không thành sợi chỉ |
+| `instance uniform float tracer_length` | Mỗi vệt dài một kiểu (co lại khi tới đích), nhưng **dùng chung một material**. Script đặt bằng `set_instance_shader_parameter()` |
+| Gradient (`use_texture` tắt) | `t = 1 − UV.y` (0 = đuôi, 1 = đầu). Lõi sáng ở giữa, mép mềm. Đuôi mờ dần theo `pow(t, tail_falloff)`, đầu bo tròn. Màu chuyển từ `tail_color` sang `head_color` |
+| Texture (`use_texture` bật) | Lấy mẫu `tracer_texture` tại `(t, UV.x)`, nhân `texture_tint`. Ảnh nằm ngang, **đầu vệt ở bên phải** |
+| Phát sáng | `blend_add` + `ALBEDO = màu × intensity` (> 1), nên Glow của scene làm vệt phát quang |
+
+### 27.4 Script
+**`scripts/effects/tracer.gd`** (class `Tracer`, gắn lên root `tracer.tscn`):
+
+| Phần | Làm gì |
+|---|---|
+| Export | `speed`, `length`, `head_start` 0.5 m (frame đầu đầu vệt đã ra trước nòng, không bị trống 1 frame) |
+| `_ready` | `physics_interpolation_mode = OFF`, vì vị trí đặt trong `_process`. `extra_cull_margin = length + 1`, vì shader kéo tấm quad 1×1 ra cả mét, không nới thì vệt bị cắt khi tâm node ra ngoài camera |
+| `launch(from, to)` | Lưu điểm đầu, hướng, khoảng cách |
+| `_update()` | `head = min(_traveled, distance)`, `tail = clamp(_traveled − length, 0, distance)`. Node đặt ở **giữa** head và tail, `−Z` theo hướng bay. `tracer_length = head − tail`. Head chạm đích thì `arrived.emit`. Tail chạm đích thì `queue_free()` |
+
+**`scripts/weapons/tracer_spawner.gd`** (class `TracerSpawner`, Node con của root súng):
+
+| Export | Mặc định | Ý nghĩa |
+|---|---|---|
+| `tracer_scene` | | `tracer.tscn` |
+| `tracer_every` | 1 | 1 = phát nào cũng có vệt; 3 = 1 trên 3 phát (giống đạn vạch thật). Phát đầu tiên luôn có vệt |
+| `speed` / `length` | 250 / 2 (SCAR-L đặt **120 / 3**) | Truyền vào từng vệt, nên mỗi súng có vệt riêng |
+| `min_distance` | 0.3 m | Điểm trúng sát nòng thì không vẽ |
+
+Cách nối giống `ShellEjector` và `MuzzleFlash`: `_find_weapon()` đi ngược cây node, rồi `fired.connect(...)`.
+
+### 27.5 Dựng scene
+**`scenes/effects/tracer.tscn`:**
+1. **Scene → New Scene → Other Node** → `MeshInstance3D` → đổi tên `Tracer`.
+2. **Mesh** = New **QuadMesh** (Size 1×1).
+3. **Material Override** = New **ShaderMaterial** → Shader = `tracer.gdshader`.
+4. **Cast Shadow** = Off.
+5. Gắn `tracer.gd` → **Ctrl+S**.
+
+**`scenes/weapons/scar_l.tscn`:**
+1. Chuột phải root `scar_l` → Add Child Node → `Node` → **`TracerSpawner`** → gắn `tracer_spawner.gd`.
+2. **Tracer Scene** = `tracer.tscn`, **Speed** `120`, **Length** `3`.
+3. Root `scar_l` → bỏ tick **Show Debug**, vì tia đỏ debug vẽ đè đúng lên đường bay của vệt.
+
+### 27.6 Thông số để chỉnh
+| Muốn | Chỉnh ở đâu |
+|---|---|
+| Vệt to / nhỏ hơn từ camera cao | Material của `tracer.tscn` → **Width** (mặc định 0.04, nên thử 0.06–0.08) |
+| Sáng / mờ hơn | **Intensity** (4–6) |
+| Đổi màu | **Head Color**, **Tail Color** |
+| Đuôi dài mờ từ từ / ngắn gắt | **Tail Falloff** nhỏ / lớn |
+| Vệt dài / ngắn, nhanh / chậm | `TracerSpawner` → **Length**, **Speed** (80–150 dễ thấy) |
+| Ít vệt hơn | `TracerSpawner` → **Tracer Every** |
+| Dùng ảnh VFX | Material → **Tracer Texture** = ảnh, tick **Use Texture**, chỉnh **Texture Tint** |
+
+Material nằm trong `tracer.tscn` và mọi vệt dùng chung, nên chỉnh một lần là áp cho tất cả.
+
+### 27.7 Kiểm tra (F6 `test_player.tscn`)
+| Thao tác | Mong đợi |
+|---|---|
+| Bắn 1 phát | Vệt trắng cam lao ra từ đầu nòng, trùng hướng chuột |
+| Bắn vào hộp | Vệt dừng ở mặt hộp, ngắn dần rồi biến mất |
+| Bắn ra chỗ trống | Vệt bay hết tầm rồi biến mất |
+| Giữ chuột trái | 10 vệt mỗi giây, mỗi lúc chỉ 1–2 vệt trên màn hình |
+| Tracer Every = 3 | Cứ 3 phát mới có 1 vệt |
+
+Số đo khi test: 10 phát → 10 vệt, đầu vệt dừng đúng điểm trúng (lệch 0 mm), không vệt nào sót lại sau 1 s.
+
+---
+
 ## Git và LFS
 
 ### `.gitattributes`
@@ -2374,6 +2482,8 @@ Blender tạo file `.blend1` mỗi lần lưu đè. Quy tắc LFS `*.blend` khô
 | Bấm chuột trái có độ trễ trước phát đầu | Đúng thiết kế: giơ súng xong mới bắn | Giảm `aim_raise_time` / `fire_aim_threshold`, hoặc tắt `aim_on_fire` (26.7) |
 | Nòng lệch tia đạn khi ngắm | `AimCorrectionModifier` chưa chạy | Godot chưa quét class mới: Project → Reload Current Project. Thứ tự modifier phải là Twist → Lean → AimCorrection → LeftHandIK (26.6) |
 | Súng giật khi chuột lướt sát người | Điểm ngắm quá gần nòng | Tăng `min_distance` (26.7) |
+| Không thấy vệt đạn | Tia đỏ debug của súng vẽ đè lên; hoặc vệt bay quá nhanh (250 m/s ở 8 m chỉ sống 2 frame) | `scar_l` → bỏ tick Show Debug; `TracerSpawner` → Speed 120, Length 3 (27.5, 27.6) |
+| Vệt đạn bị mất khi gần mép màn hình | Shader kéo quad 1×1 ra cả mét, Godot cắt theo kích thước gốc | `extra_cull_margin` trong `tracer.gd` (27.4) |
 
 ---
 
@@ -2385,7 +2495,7 @@ Blender tạo file `.blend1` mỗi lần lưu đè. Quy tắc LFS `*.blend` khô
 | 1 | Pipeline animation: idle, walk 8 hướng, sprint 8 hướng, turn trái/phải, In Place + đưa về tâm, 1 BoneMap, library `locomotion`, script Blender (batch import) | ✅ |
 | 2 | Scene nhân vật: `swat_character.tscn`, AnimationTree (BlendSpace2D), `humanoid_character.gd`, scene test | ✅ |
 | 3 | Điều khiển người chơi: ngắm theo chuột, camera đi theo, WASD theo camera, xoay thân trên (`SpineTwistModifier`), xoay tại chỗ theo Spine (Turn 90/180, BlendSpace1D `TurnInPlace`, curve góc Spine), sprint 8 hướng (Shift), camera mượt (Physics Interpolation), ngồi (C: idle, đi 8 hướng, xoay 90/180, library `crouch`), nghiêng người (Q / E, `LeanModifier`) | ✅ |
-| 4 | Vũ khí: model SCAR-L chuẩn hoá ✅, gắn vào tay (`BoneAttachment3D`) ✅, IK tay trái + ngón tay nắm súng (`LeftHandIKModifier`, xem trước trong editor) ✅, `WeaponData` + bắn hitscan (D1–D2) ✅, lửa đầu nòng + khói từ VFX EXR (D4.2) ✅, vỏ đạn văng ra animation + physics, khoá nòng giật ✅, nạp đạn: logic, OneShot thân trên, băng rơi / băng trong tay (R1–R5) ✅, tư thế ngắm (chuột phải Hold / Toggle, tự giơ súng khi bắn, `AimStance` cả người khi đứng yên) + chỉnh nòng thẳng hàng đường đạn (`AimCorrectionModifier`) (D5) ✅, nạp khi rỗng + kéo khoá nòng (R6), HUD đạn (R7), signal normal (D4.1), vệt đạn, tia lửa chỗ trúng, âm thanh, rung camera, tâm ngắm (D4.3–D4.7), mục tiêu + sát thương (D3), toả đạn / giật (D6) | 🔄 Đang làm |
+| 4 | Vũ khí: model SCAR-L chuẩn hoá ✅, gắn vào tay (`BoneAttachment3D`) ✅, IK tay trái + ngón tay nắm súng (`LeftHandIKModifier`, xem trước trong editor) ✅, `WeaponData` + bắn hitscan (D1–D2) ✅, lửa đầu nòng + khói từ VFX EXR (D4.2) ✅, vỏ đạn văng ra animation + physics, khoá nòng giật ✅, nạp đạn: logic, OneShot thân trên, băng rơi / băng trong tay (R1–R5) ✅, tư thế ngắm (chuột phải Hold / Toggle, tự giơ súng khi bắn, `AimStance` cả người khi đứng yên) + chỉnh nòng thẳng hàng đường đạn (`AimCorrectionModifier`) (D5) ✅, nạp khi rỗng + kéo khoá nòng (R6), HUD đạn (R7), vệt đạn: shader billboard quanh trục, chừa ô texture VFX (D4.3) ✅, signal normal (D4.1), tia lửa chỗ trúng, âm thanh, rung camera, tâm ngắm (D4.4–D4.7), mục tiêu + sát thương (D3), toả đạn / giật (D6) | 🔄 Đang làm |
 | 5 | Chiến đấu: máu, hitbox/hurtbox, animation thân trên (bắn, nạp đạn, trúng đạn, chết) | ⬜ |
 | 6 | Kẻ địch: Navigation, AI (dùng lại `HumanoidCharacter`, chỉ thay controller) | ⬜ |
 | 7 | Vòng lặp game: wave, HUD, menu | ⬜ |

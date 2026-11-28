@@ -27,6 +27,8 @@ continuous_cd = true
 linear_damp = 0.5
 angular_damp = 3.0
 script = ExtResource("1_cmdsr")
+velocity_jitter = 0.1
+extra_spin = 5.0
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0)

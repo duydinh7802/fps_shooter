@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3 uid="uid://pqln1csyd0af"]
+[gd_scene load_steps=13 format=3 uid="uid://pqln1csyd0af"]
 
 [ext_resource type="PackedScene" uid="uid://bc13lg6dlatd6" path="res://assets/weapons/source/scar_l.blend" id="1_vxm21"]
 [ext_resource type="Script" uid="uid://chckqm7n62h5x" path="res://scripts/weapons/weapon.gd" id="2_35fyl"]
@@ -10,10 +10,13 @@
 [ext_resource type="PackedScene" uid="uid://c5ts1tub8rii7" path="res://scenes/weapons/shell_casing.tscn" id="8_m10wq"]
 [ext_resource type="AnimationLibrary" uid="uid://8nkimksas2eo" path="res://assets/weapons/ammo/animation/weapons_fire.res" id="9_m10wq"]
 [ext_resource type="Script" uid="uid://cext5rh7r1p41" path="res://scripts/weapons/magazine_handler.gd" id="10_ckwrt"]
+[ext_resource type="Script" uid="uid://cq4excrxx0b2s" path="res://scripts/weapons/tracer_spawner.gd" id="11_eq0k7"]
+[ext_resource type="PackedScene" uid="uid://dumlcxj1qkniu" path="res://scenes/effects/tracer.tscn" id="12_hcg5r"]
 
 [node name="scar_l" instance=ExtResource("1_vxm21")]
 script = ExtResource("2_35fyl")
 data = ExtResource("3_gxl3j")
+show_debug = false
 
 [node name="MuzzleFlash" parent="ScarL/Muzzle" index="0" instance=ExtResource("4_gxl3j")]
 script = ExtResource("5_1c1wf")
@@ -36,3 +39,9 @@ libraries = {
 [node name="MagazineHandler" type="Node" parent="." index="2" node_paths=PackedStringArray("magazine")]
 script = ExtResource("10_ckwrt")
 magazine = NodePath("../ScarL/Mag")
+
+[node name="TracerSpawner" type="Node" parent="." index="3"]
+script = ExtResource("11_eq0k7")
+tracer_scene = ExtResource("12_hcg5r")
+speed = 120.0
+length = 3.0
