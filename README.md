@@ -79,13 +79,40 @@ assets/characters/
     ├── source/locomotion/, source/crouch/    ← animation đã chuẩn hoá (.blend), Godot import trực tiếp
     ├── clips/*.res, clips/crouch/*.res       ← clip Godot tách ra khi import
     ├── locomotion.tres                      ← AnimationLibrary: idle, walk 8 hướng, sprint 8 hướng, turn 90/180
-    └── crouch.tres                          ← AnimationLibrary: idle, walk 8 hướng, turn 90/180 khi ngồi (Bước 19)
+    ├── crouch.tres                          ← AnimationLibrary: idle, walk 8 hướng, turn 90/180 khi ngồi (Bước 19)
+    ├── source/reloading/reloading.blend      ← clip nạp đạn Mixamo đã chuẩn hoá (Bước 25)
+    ├── clips/rifle_upper/reload.res          ← clip nạp đạn 3.33 s, không loop
+    ├── reload.res                           ← AnimationLibrary "reload" → clip tên `reload/reload`
+    ├── source/aiming/aiming.blend            ← tư thế ngắm Mixamo (Bước 26)
+    ├── clips/aiming/aiming.res               ← clip ngắm, Loop Linear
+    └── aiming.res                           ← AnimationLibrary "aiming" → clip tên `aiming/aiming`
 assets/weapons/source/scar_l.blend            ← súng SCAR-L đã chuẩn hoá: mét, nòng +Y, gốc ở báng cầm (Bước 21)
+assets/weapons/ammo/
+├── casing_556.blend                          ← vỏ đạn 5.56 (44.7 mm) tách từ FBX SCAR (Bước 24)
+└── animation/
+    ├── weapons.res → eject.res               ← library "weapons": đường văng của vỏ (0.06 s)
+    └── weapons_fire.res → fire.res           ← library "weapons_fire": khoá nòng giật + gọi eject()
+assets/effects/
+├── muzzle_flash/textures/
+│   ├── muzzle_side.png, muzzle_front.png      ← lửa đầu nòng, 1 khung (từ EXR FX Elements, Bước 23)
+│   ├── smoke_side/0001…0010.png               ← chuỗi khói side 512×256
+│   └── smoke_front/0001,0003…0039.png         ← chuỗi khói front 256×256
+└── shaders/
+    ├── smoke_flipbook.gdshader                ← khói: trộn 2 khung (frame blending), billboard
+    └── tracer.gdshader                        ← vệt đạn: kéo dài quad dọc trục bay, billboard quanh trục, gradient / texture (Bước 27)
+data/weapons/scar_l.tres                      ← WeaponData của SCAR-L (Bước 22)
 scenes/
 ├── characters/swat/
 │   ├── swat_model.tscn                       ← model SWAT + AnimationPlayer (kho animation)
-│   └── swat_character.tscn                   ← nhân vật hoàn chỉnh: thân, collision, AnimationTree
-├── weapons/scar_l.tscn                       ← scene súng (kế thừa scar_l.blend), sau này gắn script súng
+│   ├── swat_character.tscn                   ← nhân vật hoàn chỉnh: thân, collision, AnimationTree (BlendTree)
+│   └── locomotion_states.tres                ← StateMachine di chuyển, tách ra file riêng (Bước 25)
+├── weapons/
+│   ├── scar_l.tscn                           ← scene súng + weapon.gd + MuzzleFlash + EjectPort + GunAnimator + MagazineHandler + TracerSpawner
+│   └── shell_casing.tscn                     ← một vỏ đạn: RigidBody3D + clip "eject" (Bước 24)
+├── effects/
+│   ├── muzzle_flash.tscn                     ← lửa: 2 tấm side xếp chéo + front billboard + đèn (Bước 23)
+│   ├── muzzle_smoke.tscn                     ← một đám khói, tạo mới mỗi phát, thả vào thế giới (Bước 23)
+│   └── tracer.tscn                           ← một vệt đạn: QuadMesh + tracer.gdshader (Bước 27)
 ├── player/player.tscn                        ← người chơi: SwatCharacter + controller + camera
 └── tests/
     ├── test_character.tscn                   ← test di chuyển (Giai đoạn 2)
@@ -95,7 +122,19 @@ scripts/
 │   ├── humanoid_character.gd                 ← di chuyển, luật xoay, AnimationTree (dùng chung player/AI)
 │   ├── spine_twist_modifier.gd               ← xoay thân trên theo hướng ngắm
 │   ├── lean_modifier.gd                      ← nghiêng nửa thân trên theo hướng màn hình khi giữ Q / E (Bước 20)
+│   ├── aim_correction_modifier.gd            ← chỉnh nòng chĩa đúng hướng đạn bay khi ngắm (Bước 26)
 │   └── left_hand_ik_modifier.gd              ← (@tool) IK tay trái bám ốp súng + ngón tay nắm (Bước 21)
+├── weapons/
+│   ├── weapon_data.gd                        ← Resource thông số súng (Bước 22)
+│   ├── weapon.gd                             ← bóp cò, nhịp bắn, hitscan, nạp đạn, các signal (Bước 22, 25)
+│   ├── shell_ejector.gd                      ← (trên EjectPort) phát clip khoá nòng, tạo vỏ, giới hạn 40 vỏ (Bước 24)
+│   ├── shell_casing.gd                       ← vỏ đạn: animation → physics → tự huỷ (Bước 24)
+│   ├── magazine_handler.gd                   ← (@tool) băng cũ rơi, băng mới trong tay trái khi nạp (Bước 25)
+│   └── tracer_spawner.gd                     ← nghe `fired`, tạo vệt đạn (Bước 27)
+├── effects/
+│   ├── muzzle_flash.gd                       ← (@tool) chớp lửa mỗi phát + nhả khói (Bước 23)
+│   ├── muzzle_smoke.gd                       ← chuỗi khói: chọn khung, trôi, nở, tan, tự huỷ (Bước 23)
+│   └── tracer.gd                             ← vệt đạn bay từ nòng tới điểm trúng, tự xoá (Bước 27)
 ├── player/player_controller.gd               ← đọc WASD + chuột, ra lệnh cho nhân vật
 ├── camera/top_down_camera.gd                 ← camera bám theo nhân vật
 └── tests/test_character_driver.gd            ← đọc WASD cho scene test cũ
@@ -1403,6 +1442,899 @@ Vị trí đầu ngón so với `LeftHandGrip`. Mặt cắt ốp rộng ±2.4 cm
 ---
 
 
+## Bước 22: Bắn súng – `WeaponData` + hitscan (D1, D2)
+
+Kết quả của bước này: giữ **chuột trái** thì súng bắn khoảng 10 phát/giây và trừ đạn. Mỗi phát có một tia debug: **đỏ** nếu trúng vật, **vàng** nếu trượt. Đang sprint thì không bắn được.
+
+### 22.1 Kiến trúc
+```
+PlayerController ──(chuột trái, điểm ngắm)──► HumanoidCharacter ──(trigger, aim_point, can_fire)──► Weapon
+  đọc input                                    cấm bắn khi sprint                                 đọc WeaponData (.tres)
+                                                                                                   raycast từ Muzzle
+                                                                                                   signal fired / ammo_changed
+```
+- Nguyên tắc giống phần di chuyển: **súng và nhân vật không đọc bàn phím**. Sau này AI kẻ địch chỉ cần gán `trigger` / `aim_point`.
+- Thứ tự chạy mỗi frame do cây node quyết định: Godot chạy `_physics_process` từ node cha xuống node con. Cây là `Player` (controller) → `SwatCharacter` → … → `scar_l` (Weapon). Vì vậy input được đọc trước, súng bắn sau.
+- Các bước sau (sát thương, hiệu ứng, HUD) chỉ cần nghe signal `fired(from, to, collider)` và `ammo_changed(ammo, reserve)`. Không phải sửa `weapon.gd`.
+
+### 22.2 D1: dữ liệu súng (`WeaponData`)
+`scripts/weapons/weapon_data.gd` là một **Resource**: dữ liệu lưu thành file `.tres`, giống `Curve` hay `Material`. Thêm súng mới thì tạo thêm file `.tres`, không phải sửa code.
+
+| Thông số | SCAR-L (`data/weapons/scar_l.tres`) | Ý nghĩa |
+|---|---|---|
+| `display_name` | SCAR-L | Tên hiện trên HUD |
+| `fire_mode` | AUTO | SEMI: mỗi lần bấm 1 phát / AUTO: giữ cò bắn liên tục / BURST: mỗi lần bấm 1 loạt |
+| `fire_rate` | 600 | phát / phút (0.1 s / phát) |
+| `burst_count` | 3 | Số phát mỗi loạt (BURST) |
+| `damage` | 25 | Dùng ở D3 |
+| `max_range` | 60 m | Tầm tia bắn. Đặt tên `max_range` vì `range` là hàm có sẵn của GDScript |
+| `magazine_size` / `reserve_ammo` / `reload_time` | 30 / 90 / 2.5 s | Dùng ở Bước 25 (nạp đạn) |
+| `spread` | 0° | Dùng ở D6 (toả đạn) |
+
+**Thao tác:** FileSystem → chuột phải `data/weapons` → **New → Resource…** → `WeaponData` → lưu `scar_l.tres` → đặt Display Name.
+
+### 22.3 D2: bóp cò và hitscan (`Weapon`)
+`scripts/weapons/weapon.gd` gắn vào root `scenes/weapons/scar_l.tscn`, Data = `scar_l.tres`.
+
+| Phần | Logic |
+|---|---|
+| Nhịp bắn | `_cooldown` trừ dần theo `delta`. Mỗi phát **cộng thêm** `60 / fire_rate` chứ không gán lại, để phần lẻ không mất và súng bắn đúng 600 phát/phút dù FPS dao động. Khi không bắn, `_cooldown` không âm (không "để dành" phát) |
+| SEMI / BURST | `_burst_left` = số phát còn nợ, chỉ nạp lúc vừa nhấn cò (`just_pressed`) |
+| Hướng bắn | Con trỏ **đè lên vật** (cao hơn chân > 0.25 m): bắn thẳng vào điểm đó. Con trỏ chỉ **sàn trống**: bắn **ngang** ở độ cao nòng. Con trỏ **sát người**: bắn theo hướng nhân vật quay mặt |
+| Chống xuyên tường | Trước tiên bắn tia ngắn từ giữa người (cùng độ cao nòng) → nòng. Trúng tường thì đạn dừng ở đó |
+| Bỏ qua thân mình | `exclude` = RID của `owner_body` (nhân vật gán trong `_ready`) |
+| Debug | Tia đỏ / vàng + dấu + ở điểm cuối, hiện 0.1 s. Tắt bằng `show_debug` |
+
+**`player_controller.gd`:**
+- `character.trigger = Input.is_action_pressed("shoot")`. Action `shoot` (chuột trái) có sẵn.
+- Hàm `_update_aim_target()`: tia từ camera qua chuột quét layer world + enemy. Trúng vật cao hơn chân `target_min_height` thì `aim_at_point = true`, ngược lại dùng điểm trên mặt phẳng ngắm.
+
+**`humanoid_character.gd`:**
+- Biến mới `trigger`, `aim_point`, `aim_at_point`, `weapon`.
+- Trong `_ready`: tìm `Weapon` trong `weapon_socket`, gán `owner_body = self`.
+- Hàm `_update_weapon()`: `can_fire = not sprinting`, truyền lệnh cho súng.
+- Debug label có thêm dòng `ammo 27/30` (hiện `(sprint)` khi bị cấm bắn).
+
+### 22.4 Collision layer
+**Project Settings → Layer Names → 3D Physics** (cần bật Advanced Settings):
+
+| Layer | Tên | Ai ở đó |
+|---|---|---|
+| 1 | `world` | Sàn, tường, hộp |
+| 2 | `player` | Nhân vật người chơi |
+| 3 | `enemy` | Kẻ địch, hình nộm (D3) |
+
+`SwatCharacter`: **Layer = 2**, **Mask = 1 + 3**. Nếu để nhân vật ở layer 1 (cùng sàn), tia ngắm từ camera sẽ trúng chính nhân vật. Tia đạn và tia ngắm quét **1 + 3** (`0b101`).
+
+### 22.5 Test
+Test headless (bản sao `Weapon` trong scene dựng bằng code, và scene `test_player.tscn` thật):
+
+| Test | Kết quả |
+|---|---|
+| AUTO, giữ cò 1 giây | **10 phát**, đạn 30 → 20 |
+| SEMI, bấm 3 lần / BURST, giữ 1 giây | 3 phát / 3 phát (1 loạt) |
+| Con trỏ sát người | Bắn theo hướng quay mặt |
+| Nòng thò qua tường | Đạn dừng ở tường |
+| Giữ cò tới hết đạn | Dừng ở 0 |
+| Sprint + bắn (scene thật) | 0 phát, label `ammo 20/30  (sprint)` |
+
+F6 `test_player.tscn`: thêm vài `CSGBox3D` (Use Collision ✓) để bắn thử. Tia đỏ dừng ở mặt hộp. Ngồi (C) thì tia bay thấp hơn.
+
+---
+
+## Bước 23: Lửa đầu nòng + khói từ VFX EXR (D4.2)
+
+Kết quả của bước này: mỗi phát bắn, **lửa** chớp 0.05 s ở đầu nòng, kèm đèn cam hắt lên sàn. Mỗi phát cũng nhả một **làn khói** xám ở lại chỗ bắn, bay lên và tan trong khoảng 0.8 s. Bắn liên tục thì khói dày dần.
+
+### 23.1 Nguồn VFX và license
+| | |
+|---|---|
+| Gói | FX Elements: *Muzzle Flash – Side – 001* và *Muzzle Flash – Front – 001* (bản EXR) |
+| Định dạng | Chuỗi OpenEXR 4096×2304, RGBA, float (HDR), hệ màu **ACEScg**, **24 khung/giây** (đọc từ header EXR) |
+| Bản ProRes | Không dùng: Godot không phát ProRes, và video không hợp cho hiệu ứng 3D |
+| License | Cho phép dùng trong video game, nhưng nội dung phải nằm trong tác phẩm mới và **không được để trích xuất / chia sẻ thành file riêng**. Cấm bán lại, chia sẻ file gốc hoặc file đã chỉnh |
+
+⚠ **Quy tắc cho repo này:**
+- **Không** đưa file EXR gốc vào project hay git. Để chúng ngoài project (ví dụ `Downloads\` hoặc `Documents\vfx_work\`).
+- PNG đã chuyển đổi nằm trong `assets/effects/muzzle_flash/textures/`. Chỉ push lên repo **private**.
+- Trước khi phát hành game, hỏi FX Elements về việc dùng làm texture trong game. Ghi công "VFX Stock Footage provided by FX Elements".
+
+**Trong chuỗi EXR có gì** (đo bằng script Blender):
+
+| | Khung lửa | Phần còn lại |
+|---|---|---|
+| Side (56 khung) | **Chỉ khung 1001** (sáng tối đa 28, màu cam). Đầu nòng ở bên phải ảnh, khoảng (3560, 1160) | Khói xám 1002–1010 (sáng 0.39 → 0.02, alpha 0.58 → 0.05). Từ 1034 trở đi đen hoàn toàn |
+| Front (66 khung) | **Chỉ khung 1001** (sáng tối đa 5.4). Quả cầu lửa tâm khoảng (2055, 1130) | Khói nở dần, đậm nhất ở 1020–1040, tan hết ở khoảng 1060 (2.5 s) |
+
+Ngoài đời, lửa đầu nòng chỉ loé chưa tới 1/24 giây, nên camera quay được đúng 1 khung. **Lửa không có animation, chỉ khói có.**
+
+### 23.2 Vì sao tách lửa và khói
+| | Lửa | Khói |
+|---|---|---|
+| Blend | **Add** (cộng sáng) | **Mix** (che bớt nền) |
+| Exposure khi xuất | âm (−1.5 / −0.5) | dương (+1 / +2) |
+| Đi theo súng | **Có** (con của `Muzzle`) | **Không**: thả vào thế giới, ở lại chỗ bắn |
+| Thời gian | 0.05 s | khoảng 0.8 s |
+| Bắn liên tục 10 phát/giây | Chớp lại mỗi phát | Mỗi phát một đám riêng, chồng lên nhau, dày dần |
+| Độ phân giải | 1 ảnh nét (1024×512) | Nhiều khung mờ, cỡ nhỏ là đủ |
+
+Gộp chung thành một chuỗi thì khói sẽ **quét theo nòng** khi xoay chuột hoặc nghiêng, và bị **cắt cụt** mỗi khi phát mới bắt đầu lại chuỗi.
+
+### 23.3 Blender: chuyển EXR → PNG (Compositor)
+Cùng một chuỗi node cho cả 4 lần xuất: **Image → Crop → Scale → Group Output** (+ **Viewer** để xem trên Backdrop).
+
+**Thiết lập chung:**
+1. **File → New → General**. **Giữ Camera**: Blender cần camera thì mới Render được.
+2. **Properties → Render**:
+   - Render Engine = **Workbench** (nhanh nhất, ta chỉ dùng compositor).
+   - **Color Management**: View Transform **Standard**, Look **None**. AgX / Filmic làm đổi màu lửa.
+3. Tab **Compositing** → **New** (hoặc tick Use Nodes) → xoá node Render Layers.
+4. **Shift+A → Input → Image** → **Open** file EXR.
+   - Trong hộp thoại Open, bấm bánh răng → **bỏ tick UDIM Tiles**. Nếu không, Blender hiểu đuôi `1001` là số ô UDIM và tên ảnh thành `…<UDIM>.exr`.
+   - Trên node: **Color Space = ACEScg**. Mỗi lần mở file khác, Blender trả về Linear Rec.709, nên phải **chọn lại**.
+5. **Shift+A → Transform → Crop** (Y đo **từ dưới lên**) → **Shift+A → Transform → Scale** (**Render Size + Fit**) → nối vào Group Output và Viewer. Bật **Backdrop** ở góc phải trên khung node.
+
+**Chuỗi ảnh (Image Sequence):** trên node Image → **N** → tab Node: Source **Image Sequence**, **Frames**, **Start Frame**, **Offset**.
+
+> **Số file = (khung timeline − Start Frame + 1) + Offset**
+>
+> Start Frame là khung timeline mà chuỗi **bắt đầu phát**. Đặt Start 1001 trong khi timeline ở khung 1 thì node chưa có hình và **Backdrop trống**. Luôn đặt **Start = 1** và dùng Offset để chọn file.
+
+**4 lần xuất:**
+
+| | Lửa side | Lửa front | Khói side | Khói front |
+|---|---|---|---|---|
+| File `.blend` làm việc (ngoài project) | `muzzle_side.blend` | (như lửa side, đổi ảnh) | `muzzle_side_smoke.blend` | `muzzle_front_smoke.blend` |
+| File EXR | side 1001 | front 1001 | side 1002 → 1020 | front 1002 → 1040 |
+| Frames / Start / Offset | 1 / 1 / 1000 | 1 / 1 / 1000 | **19 / 1 / 1001** | **39 / 1 / 1001** |
+| Crop X / Y / W / H | 1220 / 544 / 2400 / 1200 | 1705 / 824 / 700 / 700 | **giống lửa side** | 1555 / 674 / 1000 / 1000 |
+| Resolution (Output, 100%) | 1024 × 512 | 512 × 512 | 512 × 256 | 256 × 256 |
+| Frame Range / Step | – (F12) | – (F12) | 1 → 19 / 1 | 1 → 39 / **2** |
+| Exposure (Render → Color Management) | **−1.5** | **−0.5** | **+1.0** | **+2.0** |
+| Xuất | F12 → Image → Save As | F12 → Save As | **Ctrl+F12** (Render Animation) | Ctrl+F12 |
+| Kết quả | `muzzle_side.png` | `muzzle_front.png` | `smoke_side/0001…0019` (giữ 0001–0010) | `smoke_front/0001, 0003 … 0039` (20 file) |
+
+Định dạng lưu: **PNG, RGBA, 8 bit**. Khói bắt buộc có alpha. Lửa lưu RGBA cũng được: alpha có sẵn trong EXR làm mờ phần khói lợn cợn quanh lửa.
+
+**Giải thích các con số:**
+- **Crop lửa side:** khung 2:1, **mép phải sát đầu nòng**, **đầu nòng đúng giữa chiều cao**. Kết quả đo: đầu nòng ở x = 997/1024, y = 256/512. Khói side dùng **cùng Crop** để khớp vị trí đầu nòng.
+- **Crop khói front to hơn lửa front** (1000 thay vì 700), cùng tâm: đám khói nở rộng tới khoảng 870 px.
+- **Exposure lửa âm:** màu trung bình của lửa side là (3.2, 1.7, 0.9), vượt 1. Không giảm thì cả vùng bị cắt thành trắng, mất màu cam. Godot bù lại độ sáng bằng Blend Add + Glow.
+- **Exposure khói dương:** khói gốc rất tối (0.02–0.18). Không cần keyframe: alpha trong EXR đã lo phần tan dần.
+- **Step 2 cho khói front:** chỉ render khung 1, 3, 5 … nên chuỗi nhanh gấp đôi (0.83 s thay vì 1.6 s). Tên file giữ số khung gốc.
+- **Khói side chỉ giữ 0001–0010:** từ 0011 trở đi alpha ≤ 0.05, trong suốt hoàn toàn.
+- **Không cần số khung lớn hơn:** footage chỉ có 24 khung/giây thật. Phát nhanh hơn không làm mượt hơn, chỉ ngắn lại. Độ mượt do frame blending trong shader lo (23.5).
+
+**Bẫy Output path:**
+- Ô đường dẫn **không được kết thúc bằng `\`**. Đúng: `...\textures\smoke_side\` (thư mục, file ra `0001.png`) hoặc `...\smoke_side\smoke_side_` (tiền tố).
+- Viết `...\smoke_side_\` thì Blender tạo thêm thư mục con `smoke_side_`.
+
+**Kiểm tra sau khi xuất:**
+- Mép ảnh tối (alpha ≈ 0). Nếu mép còn sáng thì trong game sẽ thấy khung chữ nhật.
+- Lửa side: đầu nòng sát mép phải, ở giữa chiều cao.
+- Lửa front: nằm giữa khung.
+- Khói front: không chạm mép. Chạm nhẹ (alpha < 0.05) ở mấy khung cuối thì chấp nhận được, vì script làm mờ dần.
+
+### 23.4 Import trong Godot
+Chọn nhiều file cùng lúc (Shift+click) → tab **Import** → đổi 1 lần → **Reimport (N)**:
+
+| Mục | Giá trị | Lý do |
+|---|---|---|
+| Compress → Mode | **Lossless** | Nén VRAM làm vùng tối chuyển màu bị vỡ khối |
+| Mipmaps → Generate | **Bật** | Camera top-down nhìn xa, không có mipmaps thì lấp lánh |
+| Detect 3D → Compress To | **Disabled** | Để Godot không tự đổi sang nén VRAM |
+
+Bộ nhớ: lửa khoảng 2.8 MB + 0.7 MB, khói side khoảng 7 MB, khói front khoảng 7 MB (đã gồm mipmaps).
+
+⚠ **Đổi tên / di chuyển file thì làm trong Godot** (F2, kéo thả), không làm trong Explorer. Nếu sau đó F6 báo `[ext_resource] referenced non-existent resource` với **tên cũ**, nghĩa là bảng UID trên đĩa (`.godot/uid_cache.bin`) bị cũ. Sửa bằng **Project → Reload Current Project**.
+
+### 23.5 Scene và script
+```
+scenes/effects/muzzle_flash.tscn            (con của ScarL/Muzzle trong scar_l.tscn, script muzzle_flash.gd)
+MuzzleFlash (Node3D)
+├── SideA  (MeshInstance3D, PlaneMesh 0.6×0.3, Center Offset (−0.284,0,0), Rotation (0,−90,0))
+├── SideB  (Ctrl+D từ SideA, Rotation (90,−90,0))         ← 2 tấm xếp chéo thành chữ + quanh nòng
+├── Front  (QuadMesh 0.3×0.3, Position (0,0,−0.04), material Billboard)
+└── Light  (OmniLight3D, Position (0,0,−0.15), màu ff9940, Energy 4, Range 3, không bóng)
+
+scenes/effects/muzzle_smoke.tscn            (được tạo mới mỗi phát, thả vào thế giới, script muzzle_smoke.gd)
+MuzzleSmoke (Node3D)
+├── SideA  (PlaneMesh 0.6×0.3, Center Offset (−0.284,0,0), Rotation (0,−90,0))
+├── SideB  (Ctrl+D, Rotation (90,−90,0))
+└── Front  (QuadMesh 0.43×0.43, Position (0,0,−0.04))
+```
+
+**Hình học:**
+- **Center Offset −0.284:** đầu nòng trong ảnh ở 97.4% chiều rộng, tức (0.974 − 0.5) × 0.6 = 0.284 m tính từ tâm tấm. Dịch tấm để điểm đó trùng `Muzzle`.
+- **Rotation (0, −90, 0):** quay mép phải của ảnh (đầu nòng) về phía sau, để lửa phụt về **−Z**.
+- Đo lại sau khi dựng: điểm đầu nòng của cả 2 tấm ở (0, 0, 0), đầu lửa ở (0, 0, −0.584).
+- **Front dùng Billboard:** camera nhìn từ trên xuống, tấm đứng vuông góc nòng sẽ bị nhìn từ cạnh.
+- **Khói front 0.43 m** = 0.3 × 1000/700 (Crop to hơn).
+
+**Material:**
+
+| | Lửa (`StandardMaterial3D`, gán trong mesh) | Khói (`ShaderMaterial` `smoke_flipbook.gdshader`, gán ở **Material Override**) |
+|---|---|---|
+| Blend | Transparency Alpha + **Blend Add** | `blend_mix` |
+| Shading | Unshaded | `unshaded` |
+| Cull | Disabled | `cull_disabled` |
+| Đặc biệt | – | **Local to Scene ✓**. Front: tham số `billboard` ✓ |
+
+**Vì sao khói cần Local to Scene + Material Override:**
+- Nhiều đám khói cùng tồn tại, mỗi đám ở một khung khác nhau, nên mỗi đám cần material riêng.
+- Local to Scene nhân bản material mỗi lần tạo scene, nhưng **chỉ khi node dùng trực tiếp** (Material Override). Nếu material nằm trong PlaneMesh thì mọi đám nhảy khung giống hệt nhau.
+
+**`assets/effects/shaders/smoke_flipbook.gdshader`:**
+- `StandardMaterial3D` chỉ có 1 ô ảnh. Shader này nhận **2 khung** (`frame_a`, `frame_b`) rồi `mix` theo `blend`, gọi là **frame blending**. Chuỗi 24 khung/giây nhờ vậy mượt khi game chạy 60 FPS.
+- Thêm `opacity`, `tint`, và chế độ `billboard` (code giống Billboard Keep Scale của StandardMaterial3D).
+
+**`scripts/effects/muzzle_flash.gd`** (`@tool`, class `MuzzleFlash`):
+
+| Phần | Logic |
+|---|---|
+| Nối súng | `_find_weapon()` đi ngược cây node tới `Weapon`, rồi `fired.connect(...)`. Không cần gán tay |
+| `flash()` | `Basis(Vector3.BACK, roll) * Basis.from_scale(...)`: xoay ngẫu nhiên quanh nòng (Z), lật gương (scale −1), to/nhỏ ±20%, dài/ngắn ±25%. Chỉ 1 ảnh mà mỗi phát một khác |
+| Mờ dần | Hiển thị **trước** rồi mới trừ thời gian, nên frame đầu luôn 100%. Ở 60 FPS: **100% → 67% → 33% → tắt**. Dùng `GeometryInstance3D.transparency` nên không sửa material dùng chung. Đèn giảm cùng tỉ lệ |
+| Trong editor | `_ready` dừng sớm nếu `Engine.is_editor_hint()`: lửa luôn hiện để chỉnh. Nút **Flash thử** (`@export_tool_button`) để xem trước. Sau khi chớp, transform trả về gốc nên scene không bị lưu giá trị ngẫu nhiên |
+| Khói | `_spawn_smoke()`: mỗi `smoke_every` phát, `instantiate` khói, `add_child` vào **`current_scene`** (không phải súng), chép `global_transform` của `Muzzle` lúc bắn + xoay ngẫu nhiên quanh nòng |
+
+**`scripts/effects/muzzle_smoke.gd`** (class `MuzzleSmoke`):
+
+| Phần | Logic |
+|---|---|
+| Chọn khung | `f = t × fps`. Hiện khung `floor(f)` trộn với khung kế theo phần lẻ. Ví dụ t = 0.1 s → f = 2.4 → khung 2 + 3, blend 0.4 |
+| Hai chuỗi dài khác nhau | Đám khói sống bằng chuỗi dài nhất (front 20 khung = 0.83 s). Side chạy hết (10 khung = 0.42 s) thì `opacity = 0` |
+| Trôi, nở, tan | Bay lên `rise_speed`, trôi ngang ngẫu nhiên `drift_speed`, to thêm `grow` (80%), mờ dần bằng `smoothstep` từ `fade_start` (60% đời). Phần mờ dần cũng che chỗ khói front chạm mép ảnh |
+| Tự huỷ | `queue_free()` khi hết đời |
+
+### 23.6 Thông số để chỉnh
+| Ở đâu | Thông số | Mặc định | Ý nghĩa |
+|---|---|---|---|
+| `scar_l.tscn` → `ScarL/Muzzle/MuzzleFlash` | `duration` | 0.05 s | Lửa sáng bao lâu |
+| | `scale_jitter` / `length_jitter` | 0.2 / 0.25 | Độ to/nhỏ, dài/ngắn ngẫu nhiên |
+| | `random_roll` / `random_flip` | bật | Xoay quanh nòng / lật gương |
+| | `smoke_scene` | `muzzle_smoke.tscn` | Để trống = không có khói |
+| | `smoke_every` | 1 | Bắn liên tục khói đặc quá thì tăng lên 2–3 |
+| `muzzle_flash.tscn` → Light | Energy / Range | 4 / 3 m | Độ sáng / tầm hắt của chớp sáng |
+| `muzzle_smoke.tscn` root | `fps` | 24 | Giảm (18) để khói sống lâu hơn |
+| | `opacity` | 1.0 | Độ đậm |
+| | `rise_speed` / `drift_speed` | 0.25 / 0.1 m/s | Bay lên / trôi ngang |
+| | `grow` | 0.8 | Cuối đời to thêm 80% |
+| | `fade_start` | 0.6 | Bắt đầu mờ từ 60% đời |
+| | `frame_blending` | bật | Tắt để so sánh (khói giật từng nấc) |
+| Material khói → Shader Parameters | `tint` | trắng | Khói quá sáng ở chỗ tối thì chọn xám hơn |
+
+### 23.7 Kiểm tra
+Test headless + chụp màn hình game thật:
+
+| Test | Kết quả |
+|---|---|
+| Hình học lửa (đo bằng script) | Đầu nòng trong ảnh ở đúng (0, 0, 0), lửa phụt tới (0, 0, −0.584). SideA nằm ngang, SideB đứng |
+| Nhịp lửa ở 60 FPS | 100% → 67% → 33% → tắt, đèn 4.0 → 2.7 → 1.3 → 0. Sau đó transform / đèn / độ mờ trả về gốc |
+| Bắn 6 phát (scene thật) | Lửa hiện ở 46/76 frame. Tạo **6 đám khói** |
+| Khói | Mỗi đám một material riêng. Dời súng đi chỗ khác thì khói ở lại, chỉ bay lên khoảng 5 cm. Hết vòng đời thì tự huỷ |
+| Shader | Biên dịch không lỗi (Vulkan, Forward+) |
+
+⚠ **Sàn scene test phải tối.**
+- `CSGBox3D` mặc định màu **trắng**. Lửa dùng **Add** (cộng sáng), mà trắng cộng sáng vẫn là trắng, nên trên sàn trắng **gần như không thấy lửa**. Đèn của lửa còn làm sàn thành một vòng trắng lóa.
+- Ảnh chụp so sánh: sàn trắng thì lửa gần như vô hình, sàn xám `383838` thì lửa cam rõ, quầng cam hắt lên sàn.
+- Sửa: `test_player.tscn` → `Floor` → Material → Albedo Color = **`383838`**. Tuỳ chọn: WorldEnvironment → Tonemap = **AgX**.
+
+| Thao tác (F6) | Mong đợi |
+|---|---|
+| Bắn 1 phát | Lửa chớp, làn khói xám phụt ra trước nòng, nở to, bay lên, tan trong khoảng 0.8 s |
+| Giữ chuột trái | Lửa chớp khoảng 10 lần/giây, mỗi lần một hình. Khói dày dần |
+| Vừa bắn vừa xoay / chạy | Khói ở lại chỗ cũ, không quét theo nòng |
+
+**Đã sửa ở Bước 26:** trước đây, lúc đứng yên, lửa phụt theo **nòng súng** (clip idle cầm súng chúc chéo), còn tia đạn đi theo **hướng chuột**. Giờ khi ngắm (hoặc bóp cò), súng giơ lên và `AimCorrectionModifier` xoay nòng trùng đường đạn.
+
+---
+
+## Bước 24: Vỏ đạn văng ra – kết hợp animation + physics
+
+Kết quả của bước này:
+- Mỗi phát bắn, tay kéo khoá nòng giật lùi rồi về.
+- Một vỏ đồng 5.56 bật ra bên phải súng, xoay lộn, rơi xuống sàn, nảy, lăn, nằm yên.
+- Sau 8 s vỏ thu nhỏ rồi biến mất. Trên sàn giữ tối đa 40 vỏ.
+
+### 24.1 Ý tưởng: mỗi bên làm phần mình giỏi nhất
+| Cách | Vấn đề |
+|---|---|
+| Thuần physics (tạo RigidBody rồi đẩy một lực) | Mỗi phát văng một kiểu, khó kiểm soát. Vỏ nhỏ (Ø 1 cm) bay nhanh, dễ xuyên sàn hoặc kẹt vào súng |
+| Thuần animation | Văng ra đẹp, nhưng chạm sàn không nảy, không lăn theo địa hình |
+| **Kết hợp** | 0.06 s đầu chạy theo **animation** gắn với súng: lần nào cũng sắc nét, đúng hướng. Sau đó **chuyển sang physics** với vận tốc lấy từ chính animation: rơi, nảy, lăn tự nhiên |
+
+```
+Weapon.fired
+  └─► EjectPort (shell_ejector.gd) phát clip "weapons_fire/fire" trên GunAnimator
+        • Bolt lùi 5 cm rồi về (0 → 0.02 → 0.06 s)
+        • 0.02 s: Call Method track gọi EjectPort.eject()
+              └─► tạo ShellCasing làm CON của EjectPort
+                    PHA 1 – ANIMATION: clip "weapons/eject" (0.06 s), vỏ đi theo súng
+                    PHA 2 – PHYSICS:   reparent ra thế giới, freeze = false,
+                                       vận tốc = đạo hàm 10 ms cuối của clip + vận tốc của súng
+                    PHA 3:             nằm yên → sau lifetime thu nhỏ rồi xoá
+```
+
+**Không cần tải animation nào.** Cả hai clip (khoá nòng, đường văng) đều ngắn, gắn với đúng khẩu súng này, nên tự keyframe trong Godot. Chuỗi EXR vỏ đạn trên mạng là phần tử 2D để ghép phim (vỏ xoay tại chỗ giữa khung), không dùng được cho vỏ 3D rơi bằng physics.
+
+### 24.2 Blender: tách vỏ đạn 5.56 từ FBX SCAR
+Object **`5.56x45`** trong `SCAR L.fbx` có 2 material:
+- **`Пуля 1`** là vỏ: 32 mặt, chiếm 78% chiều dài, khớp đạn thật (44.7 / 57.4 mm).
+- **`Пуля 2`** là đầu đạn: 13 mặt.
+
+1. **File → New → General** → **A** → **X** (xoá hết) → **File → Import → FBX** → `SCAR L.fbx`.
+2. Outliner: click `5.56x45` → khung 3D **Ctrl+I** → **X** (xoá mọi thứ khác) → **Numpad .** để phóng to.
+3. **Xoá đầu đạn.** Đầu đạn và cổ vỏ **không dính đỉnh nhau**, nên quét chọn được:
+   1. **Numpad 1** (nhìn trước, đầu đạn nhọn ở trên).
+   2. **Tab** → **1** (chọn Vertex) → **Alt+A** → **Alt+Z** (X-ray).
+   3. Quét khung chữ nhật **chỉ quanh phần nhọn**.
+   4. Bật **Overlays → Statistics**: phải là **Verts 18/54**. Nhiều hơn là lẹm vào cổ vỏ, quét lại.
+   5. **X → Vertices**. Còn **Verts 36, Faces 31**. **Alt+Z** → **Tab**.
+4. Tab Material: xoá slot thừa, đổi tên slot còn lại thành **`M_Brass`** (màu chỉnh trong Godot).
+5. **Chuẩn hoá:**
+   1. **Ctrl+A → All Transforms**.
+   2. **Object → Set Origin → Origin to Geometry** (tâm khối lượng, để physics xoay đúng) → **Alt+G**.
+   3. **S → 0.0931** (0.0447 m ÷ 0.48 đơn vị) → **Ctrl+A → All Transforms**.
+   4. **F2** → `Casing556`. **File → Clean Up → Purge Unused Data**.
+6. **Ctrl+S** → `assets/weapons/ammo/casing_556.blend`.
+
+**Kiểm tra (N → Item):** Location / Rotation 0, Scale 1, cạnh dài **0.0443 m**.
+
+> Bản trong project có trục dài theo **X** của Blender (lúc xoay bị nhầm trục). Không cần sửa, chỉ cần **bù trong Godot**: node `Model` của `shell_casing.tscn` xoay Y −90°. Nếu làm lại từ đầu, gõ thêm **R → X → −90** ở bước 5 để miệng vỏ hướng +Y Blender (= −Z Godot, trùng hướng nòng), rồi để `Model` rotation 0.
+
+### 24.3 Cửa nhả vỏ `EjectPort`
+`scar_l.tscn` → chuột phải **`ScarL`** → Add Child Node → `Marker3D` → **`EjectPort`**.
+
+| | Giá trị | Lý do |
+|---|---|---|
+| Position | `(0.025, 0.10, -0.12)` | Khe nhả vỏ bên phải thân súng, ngay trên băng đạn. Blender (0.022, 0.12, 0.10) → Godot (x, z, −y). X nhô ra ngoài thân 5 mm |
+| Rotation | `(0, 0, 0)` | Trục trùng súng: **+X phải, +Y lên, +Z lùi về báng**. Keyframe đường văng chỉ cần nghĩ "ra phải bao nhiêu, lên bao nhiêu" |
+
+Kiểm tra: viewport → click trục **−X** của gizmo (nhìn từ bên phải súng). Marker phải nằm trên khe xám đậm.
+
+### 24.4 Scene vỏ đạn `scenes/weapons/shell_casing.tscn`
+```
+ShellCasing (RigidBody3D, shell_casing.gd)
+├── CollisionShape3D   CylinderShape3D r 0.005, h 0.044, Rotation X 90° (trụ Godot dựng theo Y)
+├── Model              casing_556.blend (Editable Children), Rotation Y −90°
+│   └── Casing556      Surface Material Override: Albedo C8964A, Metallic 1, Roughness 0.3
+└── AnimationPlayer    Callback Mode Process = Physics, library "weapons" (clip eject)
+```
+
+| Thuộc tính `ShellCasing` | Giá trị | Lý do |
+|---|---|---|
+| Mass | `0.012` | 12 g, vỏ đồng thật |
+| Physics Material Override | Friction `0.6`, Bounce `0.3` | Nảy vài lần rồi lăn, dừng |
+| **Continuous CD** | bật | Vỏ bay khoảng 3 m/s, mỗi tick đi 5 cm, lớn hơn bề dày vỏ. Không bật là **xuyên sàn** |
+| **Freeze** + Freeze Mode **Kinematic** | bật | Pha 1: animation điều khiển, physics chưa chạy |
+| Linear / Angular Damp | `0.5` / `3` | Lăn chậm dần, không quay mãi |
+| Collision Layer / Mask | **4** / **1** | Layer `debris`, chỉ va `world`. Không chặn người, không chặn đạn |
+
+**Callback Mode Process = Physics** để animation chạy cùng nhịp physics, nên vận tốc tính lúc chuyển pha mới khớp.
+
+### 24.5 Clip `eject` (đường văng)
+Panel Animation → **New** → `eject` → độ dài **0.06**, Snap **0.01**, **Loop tắt**. Lưu vào library **`weapons`** (`assets/weapons/ammo/animation/weapons.res`), nên tên đầy đủ là **`weapons/eject`**.
+
+| Thời điểm | Position | Rotation (độ) |
+|---|---|---|
+| 0.00 | (0, 0, 0) | (0, 0, 0) |
+| 0.03 | (0.08, 0.045, 0.015) | (5, 90, 0) |
+| 0.06 | (0.16, 0.06, 0.035) | (15, 200, 0) |
+
+Cách đặt keyframe: **kéo timeline tới thời điểm → nhập giá trị → bấm chìa khoá**. Hộp thoại hỏi tạo track thì **bỏ tick "Create RESET Track(s)"**.
+
+Xong: kéo timeline về 0.00, root phải là (0, 0, 0), rồi **Ctrl+S**.
+
+Vận tốc khi chuyển sang physics ≈ (0.08, 0.015, 0.02) m / 0.03 s ≈ **2.7 m/s sang phải**, đúng tầm vỏ văng thật.
+
+### 24.6 Khoá nòng giật (`GunAnimator`, clip `fire`)
+1. `scar_l.tscn` → chuột phải root `scar_l` → Add Child Node → `AnimationPlayer` → **`GunAnimator`**:
+   - **Callback Mode → Process** = **Physics**.
+   - **bỏ tick Reset On Save**.
+2. **New** clip `fire`:
+   - độ dài **0.06**, Loop tắt;
+   - lưu vào library **`weapons_fire`**, nên tên đầy đủ là **`weapons_fire/fire`**.
+3. Track Position của **`ScarL/Bolt`** (tay kéo khoá nòng, SCAR có tay kéo chạy theo khoá nòng):
+
+   | Thời điểm | Position |
+   |---|---|
+   | 0.00 | (0, 0, 0) |
+   | 0.02 | (0, 0, **0.05**): lùi 5 cm về báng |
+   | 0.06 | (0, 0, 0) |
+
+4. **+ Add Track → Call Method Track** → node **`EjectPort`**. Ở **0.02**, chuột phải trên track → **Insert Key** → hàm **`eject`**.
+   - 0.02 s là lúc khoá nòng lùi hết cỡ, cửa nhả vỏ mở rộng nhất.
+   - Clip 0.06 s ngắn hơn khoảng cách 0.1 s giữa 2 phát (600 phát/phút).
+5. `EjectPort` → **Gun Animator** = `GunAnimator`, **Fire Animation** = `weapons_fire/fire`.
+
+### 24.7 Script
+**`scripts/weapons/shell_ejector.gd`** (class `ShellEjector`, gắn lên `EjectPort`):
+
+| Phần | Làm gì |
+|---|---|
+| Nối súng | `_find_weapon()` đi ngược cây node tới `Weapon`, `fired.connect(...)` |
+| Mỗi phát | Có `gun_animator` thì `play(fire_animation)` + `seek(0, true)` (bắn liên tục luôn chạy lại từ đầu). Không có thì gọi `eject()` ngay (để test) |
+| `eject()` | Tạo `shell_scene` làm con của `EjectPort`. Giữ tối đa `max_shells` (40), quá thì xoá vỏ cũ nhất |
+
+**`scripts/weapons/shell_casing.gd`** (class `ShellCasing`):
+
+| Pha | Code |
+|---|---|
+| 1. Animation | `_ready`: `freeze = true` (Kinematic), phát `eject_animation` (`weapons/eject`), `seek(0, true)` để không hiện sai chỗ 1 frame. Trong `_physics_process`, đo vận tốc của `EjectPort` (người chạy / xoay) |
+| 2. Physics | `animation_finished` → `_release.call_deferred()` (đổi cha ngay trong lúc AnimationPlayer đang chạy không an toàn). Tính vận tốc từ clip bằng `value_track_interpolate` ở 10 ms cuối → `_anim.active = false` → `reparent(world, true)` → `freeze = false` → đặt `linear_velocity` (× ngẫu nhiên ± `velocity_jitter`, + vận tốc súng) và `angular_velocity` (+ `extra_spin`) → `reset_physics_interpolation()` |
+| 3. Dọn | Quá `lifetime` thì thu nhỏ **`Model`** (không đụng scale của RigidBody) trong `shrink_time`, rồi `queue_free()` |
+
+**Vì sao lấy vận tốc từ clip:** đổi keyframe là đổi luôn tốc độ văng, không phải chỉnh số ở hai nơi.
+
+**Vì sao `reset_physics_interpolation()`:** project bật Physics Interpolation (Bước 17). Vừa đổi cha mà không reset, Godot sẽ nội suy từ toạ độ cũ, nên vỏ để lại một vệt kéo.
+
+### 24.8 Project Settings
+| Mục | Giá trị | Lý do |
+|---|---|---|
+| Layer Names → 3D Physics → **Layer 4** | `debris` | Vỏ đạn, băng đạn rơi |
+| Physics → 3D → **Physics Engine** | **Jolt Physics** | Godot Physics mặc định để vỏ 1 cm **lún vào sàn khoảng 7 mm** rồi rung mãi. Jolt giữ vật nhỏ ổn định. Đã test: tốc độ đi và đứng của nhân vật không đổi |
+
+### 24.9 Thông số để chỉnh
+| Muốn | Chỉnh |
+|---|---|
+| Vỏ bay xa / gần hơn | Clip `eject`: nới / thu khoảng cách giữa keyframe 0.03 và 0.06 |
+| Vỏ xoay nhanh / chậm hơn | Clip `eject`: tăng / giảm Rotation Y ở 0.06 |
+| Mỗi vỏ một hướng khác nhau hơn | `ShellCasing` → `velocity_jitter`, `extra_spin` |
+| Vỏ nằm lâu hơn | `lifetime` |
+| Nhiều / ít vỏ trên sàn | `EjectPort` → `max_shells` |
+| Vỏ nhỏ, khó thấy từ camera cao | `Model` Scale **2–3**, kèm theo tăng collision (r `0.015`, h `0.132` khi ×3) và cho material chút Emission |
+
+### 24.10 Kiểm tra (F6 `test_player.tscn`)
+| Thao tác | Mong đợi |
+|---|---|
+| Bắn 1 phát | Tay kéo giật lùi rồi về. Vỏ bật ra **bên phải**, xoay lộn, rơi cách 1–1.5 m, nảy, nằm yên |
+| Giữ chuột trái | Vỏ rải thành đám bên phải, tối đa 40 |
+| Vừa chạy vừa bắn | Vỏ văng lệch theo hướng chạy |
+| Nghiêng Q/E, ngồi rồi bắn | Vỏ văng theo đúng tư thế súng |
+| Đợi 8 s | Vỏ cũ thu nhỏ rồi biến mất |
+
+---
+
+## Bước 25: Nạp đạn (R) – logic, animation thân trên, băng đạn rơi
+
+Kết quả của bước này:
+- Bấm **R** (hoặc bóp cò khi hết đạn): nửa thân trên phát clip thay băng, chân vẫn đi / ngồi / xoay bình thường.
+- Tay trái rời ốp súng. Băng cũ tuột xuống sàn, tay trái lấy băng mới, lắp vào súng, rồi về ốp súng.
+- Chạy (Shift) giữa chừng thì huỷ nạp, đạn không đổi.
+
+### 25.1 Luồng
+```
+PlayerController (R) ─► HumanoidCharacter.reload() ─► Weapon.reload()
+                                                        │ reload_started(duration)
+              ┌─────────────────────────────────────────┼───────────────────────────────┐
+              ▼                                         ▼                               ▼
+   HumanoidCharacter                         MagazineHandler (trong súng)      (sau: HUD, âm thanh)
+   • TimeScale = độ dài clip ÷ duration      • 22%: băng trên súng ẩn,
+   • OneShot "Reload" FIRE                     bản sao RigidBody rơi xuống
+   • IK tay trái 1 → 0 trong 0.2 s           • 32%: băng mới hiện ở MagSocket (tay trái)
+                                             • 50%: băng trong tay ẩn, băng trên súng hiện lại
+                                                        │
+             Weapon._update_reload: hết thời gian → ammo_changed + reload_finished
+             Sprint giữa chừng: cancel_reload() → reload_cancelled (đạn không đổi)
+                                                        │
+   HumanoidCharacter: OneShot FADE_OUT, IK 0 → 1   MagazineHandler: trả mọi thứ về như cũ
+```
+Súng **không đọc input**, nhân vật **không biết băng đạn**. Mọi phần chỉ nói chuyện bằng signal, nên sau này AI chỉ cần gọi `character.reload()`.
+
+### 25.2 Input
+**Project Settings → Input Map** → thêm `reload` = phím **R** (Physical Keycode).
+
+`player_controller.gd`, trong `_physics_process`:
+```gdscript
+if Input.is_action_just_pressed("reload"):
+	character.reload()
+```
+
+### 25.3 Logic nạp trong `weapon.gd`
+| Thêm | Ý nghĩa |
+|---|---|
+| Signal `reload_started(duration)`, `reload_finished`, `reload_cancelled`, `dry_fired` | Cho animation, băng đạn, HUD, âm thanh nghe |
+| `@export var auto_reload := true` | Bóp cò khi băng rỗng → `dry_fired` rồi tự nạp (nếu còn dự trữ) |
+| `is_reloading`, `reload_time_left` | Trạng thái, hiện trên label debug |
+| `can_reload()` | Không đang nạp, băng chưa đầy, còn dự trữ |
+| `reload()` | Bắt đầu đếm `data.reload_time` (SCAR-L 2.5 s), phát `reload_started` |
+| `cancel_reload()` | Dừng, đạn giữ nguyên, phát `reload_cancelled` |
+| `_update_reload(delta)` | Gọi **trước** `_update_trigger`. Hết giờ: `take = mini(magazine_size − ammo, reserve)`, đạn còn trong băng cũ được giữ lại |
+| `_update_trigger` | `pressed := trigger and can_fire and not is_reloading`. Đang nạp thì dừng loạt burst |
+
+Label debug: `ammo 26/30 | 90  RELOAD 1.8s`.
+
+### 25.4 Clip nạp đạn
+1. Mixamo: **Reloading** (cầm rifle) → chuẩn hoá như Bước 6 (bỏ prefix, **không** In Place vì chỉ dùng thân trên) → `assets/characters/animations/humanoid/source/reloading/reloading.blend`.
+2. Godot import: tách clip `clips/rifle_upper/reload.res` (3.33 s, **Loop tắt**).
+3. Tạo AnimationLibrary `assets/characters/animations/humanoid/reload.res`. Gắn vào `Model/AnimationPlayer` của `swat_character.tscn` với tên library **`reload`**. Tên đầy đủ của clip vì thế là **`reload/reload`**.
+
+**Phân tích clip** (khoảng cách lòng bàn tay trái tới băng đạn, theo % thời gian):
+
+| % | Tay trái |
+|---|---|
+| 0–20 | Ở cạnh băng đạn |
+| 22 | Rời súng (rút băng) |
+| 30 | Thấp nhất (lấy băng mới ở túi) |
+| 50 | Về lại khe băng đạn (lắp) |
+| 75+ | Về ốp súng |
+
+### 25.5 AnimationTree: tách StateMachine, thêm lớp thân trên
+Trước đây root của AnimationTree là StateMachine. Giờ root là **BlendTree**:
+```
+StateMachine (locomotion_states.tres) ──────────────► Reload (OneShot) in ──► Output
+ReloadClip ("reload/reload") ─► ReloadSpeed (TimeScale) ─► Reload  shot
+```
+> Bước 26 chèn thêm hai lớp ngắm `AimStance` → `Aim` vào giữa `StateMachine` và `Reload` (sơ đồ đầy đủ ở 26.3).
+1. `AnimationTree` → **Tree Root** → chuột phải → **Save As** → `scenes/characters/swat/locomotion_states.tres` (giữ StateMachine cũ thành file).
+2. **Tree Root** → **New AnimationNodeBlendTree**. Trong panel AnimationTree:
+   - chuột phải → **Load…** → `locomotion_states.tres` → đổi tên **`StateMachine`**;
+   - **Add Animation** → `reload/reload` → **`ReloadClip`**;
+   - **Add TimeScale** → **`ReloadSpeed`**;
+   - **Add OneShot** → **`Reload`**: Fade In `0.15`, Fade Out `0.25`.
+3. Nối như sơ đồ: `StateMachine` → cổng **in** của `Reload`; `ReloadSpeed` → cổng **shot**; `Reload` → **Output**.
+4. Mọi đường dẫn tham số giờ có thêm tiền tố `StateMachine/`. Trong `humanoid_character.gd`:
+   ```gdscript
+   const BLEND_PATH := &"parameters/StateMachine/Locomotion/blend_position"
+   const PLAYBACK_PATH := &"parameters/StateMachine/playback"
+   const TURN_BLEND_PATH := &"parameters/StateMachine/TurnInPlace/blend_position"
+   const CROUCH_BLEND_PATH := &"parameters/StateMachine/Crouch/blend_position"
+   const CROUCH_TURN_BLEND_PATH := &"parameters/StateMachine/CrouchTurn/blend_position"
+   const RELOAD_REQUEST_PATH := &"parameters/Reload/request"
+   const RELOAD_SPEED_PATH := &"parameters/ReloadSpeed/scale"
+   ```
+
+### 25.6 Code nhân vật (`humanoid_character.gd`)
+| Phần | Làm gì |
+|---|---|
+| Export `reload_animation` | Tên clip để đo độ dài. **Phải là `reload/reload`** (có tên library) |
+| Export `ik_fade_time` | 0.2 s tắt / bật IK tay trái |
+| `_setup_upper_body_filter()` | Bật Filter của OneShot cho **`Spine` và mọi xương con** (47 / 56 xương). Đặt bằng code: đi ngược từ mỗi xương lên cha xem có gặp `Spine` không. Hông và chân vẫn theo StateMachine |
+| `reload()` | `weapon.reload()`, cho controller / AI gọi |
+| `_on_reload_started(duration)` | `ReloadSpeed/scale = clip.length / duration` (3.33 / 2.5 = **1.33**), OneShot **FIRE**, IK tay trái về 0 |
+| `_on_reload_ended()` (finished + cancelled) | OneShot **FADE_OUT**, IK tay trái về 1 |
+| `_fade_left_hand_ik(target)` | Tween thuộc tính `influence` của `LeftHandIKModifier` |
+| `_update_weapon()` | Đang sprint mà đang nạp → `cancel_reload()` |
+
+**Vì sao co giãn clip theo `reload_time`:** thời gian nạp nằm trong `WeaponData` (cân bằng game), còn clip là của Mixamo. Co giãn thì đổi `reload_time` mà animation vẫn khớp. Đổi súng khác cũng dùng lại clip được.
+
+**Vì sao tắt IK tay trái:** IK kéo tay trái về ốp súng ở mọi tư thế. Khi nạp, tay trái phải đi lấy băng theo clip.
+
+### 25.7 Băng đạn: `MagazineHandler` (animation + physics)
+**`scripts/weapons/magazine_handler.gd`** (`@tool`, class `MagazineHandler`), là con của root súng:
+
+| Mốc (export) | Mặc định | Việc |
+|---|---|---|
+| `drop_at` | 0.22 | Ẩn `ScarL/Mag`, tạo **bản sao RigidBody** đúng chỗ đó: layer 4, mask 1, `drop_mass` 0.2 kg, CCD, BoxShape theo `get_aabb()`, rơi 0.8 m/s theo −Y của súng (tuột khỏi khe) + xoay ngẫu nhiên. Tự xoá sau `drop_lifetime` (10 s) |
+| `grab_at` | 0.32 | Hiện băng mới (bản sao hình) ở `MagSocket` trên tay trái |
+| `insert_at` | 0.50 | Ẩn băng trong tay, hiện lại `ScarL/Mag` |
+| `reload_finished` / `reload_cancelled` | | `_restore()`: băng trên súng hiện, băng trong tay ẩn |
+
+Thiết kế:
+- **Không tách node `Mag` thật khỏi súng.** Chỉ ẩn nó rồi tạo bản sao để rơi, nên lắp lại chỉ việc hiện lên.
+- **Mốc tính theo % thời gian nạp**, vì clip được co giãn cho vừa. Không dùng Call Method track trong clip, vì clip là file Mixamo được import: track tự thêm sẽ mất mỗi lần import lại.
+- Băng trong tay **không gán owner**, nên tạo trong editor (preview) cũng không bị lưu vào scene.
+- Tìm `MagSocket`: lúc chơi qua `weapon.owner_body` (nhân vật); trong editor thì đi ngược lên Skeleton3D. Súng không cần biết nhân vật là ai.
+
+**Thao tác:**
+1. `scar_l.tscn`: chuột phải root `scar_l` → Add Child Node → `Node` → **`MagazineHandler`** → gắn script → **Magazine** = `ScarL/Mag`.
+2. `swat_character.tscn`:
+   - chuột phải `Model/Skeleton_Reference/GeneralSkeleton` → `BoneAttachment3D` **`LeftHandAttachment`**, Bone Name **`LeftHand`**;
+   - thêm con `Node3D` **`MagSocket`** (đúng tên này).
+   - Gợi ý ban đầu: Position `(-0.016, 0.09, 0.067)`, Rotation `(39.3, 66.7, 90.2)`. Đó là góc băng đạn trên súng tại mốc 50%, đặt ở lòng bàn tay.
+3. **Chỉnh băng trong tay ngay trong editor:**
+   1. `LeftHandIKModifier` → Influence `0`; `AnimationTree` bỏ tick Active.
+   2. `Model/AnimationPlayer` → clip `reload/reload` → kéo timeline tới khoảng 1.1 s (32%).
+   3. `MagazineHandler` → tick **Preview In Hand** → dời / xoay `MagSocket` cho băng nằm gọn trong lòng bàn tay. Kéo tới 1.65 s (50%) xem băng có hướng vào khe không.
+   4. **Trả lại trước khi lưu:** bỏ tick Preview In Hand, Influence `1`, tick Active, **Ctrl+S**.
+
+### 25.8 Thông số để chỉnh
+| Thấy gì | Chỉnh |
+|---|---|
+| Clip bị cắt ngang ở 75%, tốc độ vẫn 1.0 | `SwatCharacter` → `reload_animation` phải đúng tên có library (`reload/reload`) |
+| Nạp nhanh / chậm hơn | `WeaponData.reload_time` (clip tự co giãn theo) |
+| Băng rơi khi tay chưa rời súng / rời lâu rồi | `drop_at` tăng / giảm |
+| Băng mới hiện khi tay chưa xuống tới túi | `grab_at` tăng |
+| Băng "nhảy" vào súng khi tay còn xa | `insert_at` tăng, hoặc dời `MagSocket` |
+| Tay trái giật khi bắt đầu / kết thúc nạp | `ik_fade_time`, Fade In / Fade Out của OneShot |
+
+### 25.9 Kiểm tra (F6 `test_player.tscn`)
+| Thao tác | Mong đợi |
+|---|---|
+| Bắn vài phát → R | Label `RELOAD 2.4s…`. Khoảng 0.55 s: băng cũ tuột xuống sàn. Khoảng 0.8 s: băng mới trong tay trái. Khoảng 1.25 s: lắp vào. 2.5 s: `ammo 30/30 | 86`, tay trái về ốp súng |
+| Đi / ngồi / xoay trong lúc nạp | Chân vẫn bước, chỉ thân trên nạp |
+| Shift chạy giữa chừng | Huỷ nạp, băng trên súng hiện lại, đạn không đổi |
+| Bắn hết 30 viên, bóp cò tiếp | Tự nạp (`auto_reload`) |
+| R khi băng đầy hoặc hết dự trữ | Không có gì xảy ra |
+
+**Đã biết:** clip Mixamo làm cho súng khác, nên lúc lắp, tay trái cách khe băng SCAR khoảng 15–20 cm. Băng "nhảy" một đoạn ngắn. Camera cao nên khó thấy. Muốn khít thì cần IK kéo tay trái tới khe băng đạn trong đoạn lắp.
+
+---
+
+## Bước 26: Tư thế ngắm (chuột phải: Hold / Toggle) + chỉnh nòng thẳng hàng với đường đạn
+
+Kết quả của bước này:
+- Giữ (hoặc bấm bật / tắt) **chuột phải**: súng giơ lên áp vai trong 0.15 s. Chân vẫn đi, ngồi, xoay như cũ.
+- Bấm **chuột trái** khi súng đang hạ: tự giơ súng lên rồi mới bắn. Thả cò thì giữ tư thế ngắm thêm 0.6 s rồi hạ.
+- Đứng yên mà ngắm: súng đứng im, không lắc theo hông của clip idle.
+- Nòng súng luôn chĩa **đúng hướng đạn bay**, kể cả khi đi ngang, ngồi, nghiêng. Lửa đầu nòng cũng phụt đúng theo tia đạn.
+
+### 26.1 Clip `aiming`
+1. Mixamo: clip ngắm cầm rifle → chuẩn hoá như Bước 6 → `assets/characters/animations/humanoid/source/aiming/aiming.blend`.
+2. Godot import → clip `clips/aiming/aiming.res`. Mở **Advanced Import Settings** → **Animation → `mixamo_com`** → **Loop Mode = Linear** → **Reimport**.
+3. AnimationLibrary `assets/characters/animations/humanoid/aiming.res`. Gắn vào `Model/AnimationPlayer` với tên **`aiming`**, nên tên đầy đủ của clip là **`aiming/aiming`**.
+
+Đo trên nhân vật:
+
+| | Clip idle | Clip aiming |
+|---|---|---|
+| Nòng | Chúc khoảng 24°, quét ngang nhiều | Gần như ngang, chĩa thẳng về trước |
+| Độ cao nòng | Khoảng 1.0 m | Khoảng 1.45 m (áp vai) |
+| Chuyển động | Hông xoay qua lại tới **±45°** (đứng nhìn quanh) | Gần như đứng yên, chỉ thở |
+
+Clip aiming là một **tư thế cố định**, nên được trộn lên trên các clip di chuyển như một lớp.
+
+### 26.2 Vì sao ngắm bằng chuột phải
+Nếu nút ngắm trùng nút bắn (chuột trái) thì ở chế độ Toggle, mỗi lần bấm bắn lại bật / tắt ngắm. Vì vậy:
+
+| Nút | Việc |
+|---|---|
+| **Chuột phải** (`aim`) | Ngắm. `Aim Mode` = **Hold** (giữ để ngắm) hoặc **Toggle** (bấm bật, bấm lại tắt) |
+| **Chuột trái** (`shoot`) | Bắn. Súng đang hạ thì tự giơ lên rồi mới bắn (`aim_on_fire`) |
+
+**Input Map:** thêm `aim` = **Right Mouse Button**.
+
+### 26.3 AnimationTree: 2 lớp ngắm
+```
+StateMachine ─► AimStance (Blend2, CẢ NGƯỜI) ─► Aim (Blend2, THÂN TRÊN) ─► Reload (OneShot) ─► Output
+AimStancePose ("aiming/aiming") ─┘              AimPose ("aiming/aiming") ─┘   ReloadSpeed ─┘
+```
+
+| Node | Loại | Filter | Khi nào lên 1 |
+|---|---|---|---|
+| `Aim` | Blend2 | Spine + mọi xương con (đặt bằng code) | Đang ngắm, mọi tư thế |
+| `AimStance` | Blend2 | **Không** filter | Đang ngắm **và đứng yên** (không đi, không ngồi, không xoay chân) |
+
+**Vì sao cần `AimStance`:** clip idle xoay **Hips** tới ±45°. Lớp `Aim` chỉ thay xương từ `Spine` trở lên, mà `Spine` là con của `Hips`. Nên dù thân trên đã theo tư thế ngắm, cả nửa người trên vẫn bị hông kéo theo, và súng quét khoảng 120°. Đứng yên thì dùng tư thế ngắm cho cả người: clip aiming vốn là tư thế đứng, nên chân khớp hoàn toàn. Khi đi, ngồi, hoặc xoay chân tại chỗ, chân vẫn theo state machine.
+
+**Vì sao 2 node clip giống nhau** (`AimPose`, `AimStancePose`): BlendTree **không cho một node nối ra hai chỗ** (lỗi `Condition "output == p_output_node" is true`).
+
+**Thao tác:** `swat_character.tscn` → `AnimationTree` → panel AnimationTree:
+1. Chuột phải → **Add Animation** ×2 → đổi tên `AimPose` và `AimStancePose` → chọn clip `aiming/aiming` cho cả hai.
+2. Chuột phải → **Add Blend2** ×2 → đổi tên `Aim` và `AimStance` (code tìm theo đúng tên này, cẩn thận dấu cách thừa).
+3. Gỡ dây `StateMachine` → `Reload` (in). Nối như sơ đồ trên.
+4. **Không** bật Filter bằng tay: `_setup_upper_body_filter()` tự lọc cho mọi node trong `UPPER_BODY_NODES = [Aim, Reload]`.
+
+### 26.4 Code nhân vật (`humanoid_character.gd`)
+| Thêm | Ý nghĩa |
+|---|---|
+| Nhóm export **Aim**: `aim_raise_time` 0.15, `aim_on_fire` true, `aim_hold_after_fire` 0.6, `fire_aim_threshold` 0.9, `aim_stance_time` 0.25 | Xem 26.7 |
+| `is_aiming` | Controller / AI bật khi muốn ngắm |
+| `aim_amount` | 0 = súng hạ, 1 = ngắm. HUD / tâm ngắm đọc được |
+| `AIM_BLEND_PATH`, `AIM_STANCE_PATH`, `UPPER_BODY_NODES` | Đường dẫn tham số, danh sách node thân trên |
+| `_is_sprinting()` | Dùng chung cho ngắm, bắn, label |
+| `_update_aim(delta)` (gọi trước `_update_weapon`) | Xem dưới |
+| `_update_weapon()` | `can_fire = not sprinting and (not aim_on_fire or aim_amount >= fire_aim_threshold)` |
+| Label debug | `AIM 56%` khi đang giơ súng |
+
+```gdscript
+# _update_aim(delta), rút gọn
+want = (is_aiming or vừa bóp cò) and not sprinting and not reloading
+aim_amount = move_toward(aim_amount, want ? 1 : 0, delta / aim_raise_time)   # tốc độ giơ súng đều
+aim_weight = smoothstep(0, 1, aim_amount)                                    # mềm ở hai đầu
+Aim/blend_amount       = aim_weight
+standing_still         = đứng yên and state Locomotion and not crouching and not turning
+_aim_stance            = move_toward(_aim_stance, standing_still ? 1 : 0, delta / aim_stance_time)
+AimStance/blend_amount = aim_weight * smoothstep(0, 1, _aim_stance)
+_aim_correction.weight = aim_weight      # 26.6
+```
+
+**Giơ xong mới bắn:** trong lúc giơ súng, `can_fire` là false. Súng thấy cò "vừa được bóp" đúng frame giơ xong, nên chế độ SEMI vẫn ăn phát đầu. Từ tư thế hạ, phát đầu ra sau **0.15 s**.
+
+**Nạp đạn:** hạ tư thế ngắm (OneShot Reload đè lên thân trên). Nạp xong mà vẫn giữ chuột phải thì tự giơ lại.
+
+### 26.5 Code controller (`player_controller.gd`)
+```gdscript
+enum AimMode { HOLD, TOGGLE }
+@export var aim_mode := AimMode.HOLD
+var _aim_toggled := false
+
+# _physics_process
+character.is_aiming = _get_aim_input()
+
+func _get_aim_input() -> bool:
+	if aim_mode == AimMode.HOLD:
+		return Input.is_action_pressed("aim")
+	if Input.is_action_just_pressed("aim"):
+		_aim_toggled = not _aim_toggled
+	if character.is_running:
+		_aim_toggled = false          # Toggle: chạy thì hạ súng, muốn ngắm lại phải bấm lại
+	return _aim_toggled
+```
+Nhân vật không biết Hold hay Toggle, chỉ nhận `is_aiming`. AI sau này chỉ cần đặt `is_aiming = true`.
+
+**Chọn chế độ:** `player.tscn` → root `Player` → **Aim Mode**.
+
+### 26.6 Chỉnh nòng: `AimCorrectionModifier`
+Dù đã có tư thế ngắm, nòng vẫn lệch đường đạn vì ba lý do:
+- Clip aiming làm cho súng khác (lệch khoảng 5°).
+- Clip đi ngang xoay hông theo nhịp bước.
+- `SpineTwistModifier` chỉ xoay **ngực** về hướng chuột, không biết súng nằm lệch bên vai phải.
+
+**`scripts/characters/aim_correction_modifier.gd`** (class `AimCorrectionModifier`), tạo bằng code trong `_ready`:
+```
+SpineTwist (ngực theo chuột) → Lean (Q/E) → AimCorrection (chỉnh nòng) → LeftHandIK (tay trái bám súng, luôn cuối)
+```
+
+Mỗi frame:
+1. **Vị trí + hướng nòng thật**, tính từ xương `RightHand` đã qua các modifier trước:
+   - `skeleton.global_transform * get_bone_global_pose(RightHand) * hand_to_muzzle`;
+   - `hand_to_muzzle = attachment.global_transform⁻¹ * muzzle.global_transform`, lấy từ cây node.
+   - Không đọc thẳng `Muzzle.global_transform`, vì `BoneAttachment3D` chỉ cập nhật **sau khi mọi modifier chạy xong**.
+2. **Hướng cần có**, cùng công thức với `Weapon._shot_direction`: chĩa NGANG theo hướng `aim_point`, hoặc thẳng vào điểm khi `aim_at_point`.
+3. **Giải góc xoay ngang có tính độ lệch vai.** Súng cách trục cột sống khoảng 17 cm, nên xoay cột sống thì nòng dời chỗ. Khi xoay quanh trục đứng, khoảng cách vuông góc `h` từ tâm xoay tới đường nòng **không đổi**. Đường nòng mới phải đi qua đích, nên:
+   ```
+   góc nòng = góc(tâm xoay → đích) + asin(h / khoảng cách tâm → đích)
+   ```
+   Tâm xoay = trung bình vị trí `Spine` / `Chest` / `UpperChest` theo tỉ lệ góc.
+4. Chia góc cho `Spine` 0.2, `Chest` 0.3, `UpperChest` 0.5: xoay ngang (quanh trục đứng) trước, ngẩng / chúc (quanh trục ngang bên phải nòng) sau. Lặp 3 lần cho khít phần ngẩng / chúc.
+5. `weight` = mức ngắm: **súng hạ thì không chỉnh**, nên tư thế idle cầm súng chúc xuống giữ nguyên.
+
+**Vì sao không dùng vòng lặp đơn thuần:** bản đầu chỉ tính hướng đích một lần từ vị trí nòng ban đầu, nên ngắm 5 m còn lệch 1.5°, ngắm 2 m còn lệch 7°. Có công thức `asin(h / r)` thì ngắm 2 m chỉ còn 0.4°.
+
+**Tránh giật:**
+- Cần chỉnh quá `max_angle` thì **giới hạn ở `max_angle`**, không bỏ qua (bỏ qua sẽ làm súng nhảy qua lại).
+- Chuột sát nòng thì chỉnh giảm dần (`smoothstep(min_distance, min_distance + 0.6, khoảng cách)`).
+
+### 26.7 Thông số để chỉnh
+**`SwatCharacter` → nhóm Aim:**
+
+| Thông số | Mặc định | Muốn |
+|---|---|---|
+| `aim_raise_time` | 0.15 s | Giơ / hạ súng nhanh hay chậm |
+| `aim_on_fire` | bật | Tắt để bắn ngay từ tư thế hạ (bắn từ hông) |
+| `aim_hold_after_fire` | 0.6 s | Thả cò là hạ súng ngay, hoặc giữ lâu hơn |
+| `fire_aim_threshold` | 0.9 | Giảm để bắn sớm hơn khi súng còn đang giơ |
+| `aim_stance_time` | 0.25 s (`player.tscn` đang đặt 0.1) | Chân chuyển giữa tư thế ngắm và clip đi nhanh hay chậm khi bắt đầu / dừng bước |
+
+**`AimCorrectionModifier`** (export trong code):
+
+| Thông số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `bone_weights` | Spine 0.2, Chest 0.3, UpperChest 0.5 | Chia góc chỉnh cho các đốt lưng |
+| `max_angle` | 40° | Chỉnh tối đa. Đi lùi chéo cần nhiều hơn nên còn lệch khoảng 11°. Tăng lên 55–60 thì khít hơn nhưng lưng vặn nhiều |
+| `min_distance` | 0.6 m | Chuột gần nòng hơn thế thì không chỉnh, từ 0.6 tới 1.2 m chỉnh tăng dần |
+| `iterations` | 3 | Số vòng làm khít |
+
+### 26.8 Kiểm tra (F6 `test_player.tscn`)
+| Thao tác | Mong đợi |
+|---|---|
+| Giữ chuột phải (Hold) | Súng giơ lên áp vai trong khoảng 0.15 s, label `AIM 100%`. Thả thì hạ |
+| Đứng yên, giữ chuột phải 10 s | Súng đứng im (lắc dưới 1°). Không ngắm thì vẫn theo clip idle |
+| Rê chuột quanh người khi ngắm | Tia đạn debug **trùng với nòng súng** |
+| Súng đang hạ, bấm chuột trái | Phát đầu sau 0.15 s, sau đó 10 phát/giây, lửa phụt đúng theo tia đạn |
+| Toggle: click phải 1 lần / thêm lần nữa | Ngắm và giữ nguyên / hạ súng |
+| Ngắm rồi bấm R | Súng hạ, thân trên nạp. Nạp xong vẫn giữ chuột phải thì tự giơ lại |
+| Ngắm rồi Shift chạy | Hạ súng, label `(sprint)` |
+| Vừa đi / ngồi / nghiêng vừa ngắm | Chân bước bình thường, nòng bám chuột, tay trái ở ốp súng |
+
+Số đo được (góc lệch giữa nòng và đường đạn):
+
+| Tình huống | Không chỉnh nòng | Có chỉnh nòng |
+|---|---|---|
+| Đứng, ngắm 5 m / 2 m | 7.4° / 13.5° | **0.0° / 0.4°** |
+| Đứng, chuột lệch 30° | 6.6° | **0.0°** |
+| Chuột đè lên hộp thấp 4 m | 17.1° | **0.3°** |
+| Ngồi, ngắm 5 m | 7.8° | **0.0°** |
+| Đi ngang / đi tới | 25° / 16° | **0.0° / 0.0°** |
+| Đi lùi chéo / ngồi đi ngang | 47° | 2–3° (tối đa khoảng 11°, do giới hạn `max_angle`) |
+
+---
+
+## Bước 27: Vệt đạn (tracer, D4.3)
+
+Kết quả của bước này:
+- Mỗi phát bắn, một vệt sáng (đầu trắng, đuôi cam, có Glow) lao từ **đầu nòng** tới điểm trúng.
+- Bắn vào tường hay hộp: vệt dừng đúng mặt vật, ngắn dần rồi biến mất, không xuyên qua.
+- Hình vệt do shader tự vẽ. Có sẵn ô để gắn **texture VFX** sau này, đổi qua lại bằng một click.
+
+### 27.1 Chọn kiểu vệt đạn
+| Kiểu | Đánh giá |
+|---|---|
+| Tia laser tức thời (đường thẳng hiện ra rồi mờ) | Dễ làm, nhưng trông như laser |
+| **Đầu đạn sáng bay** (đã chọn) | Vệt dài vài mét lao đi rất nhanh. Thấy được hướng bắn, có cảm giác tốc độ |
+| Ribbon khói theo đường bay | Đẹp nhưng nặng hơn, để sau |
+
+Vệt đạn **chỉ là hiệu ứng nhìn**: trúng hay trượt vẫn do hitscan của `Weapon` quyết định ngay lúc bắn.
+
+**Tốc độ bay giả:** đạn thật bay khoảng 900 m/s, tức chưa tới 1 frame ở cự ly 10 m, nên không ai kịp thấy. Đo thực tế: 250 m/s ở cự ly 8 m chỉ sống **2 frame**, vẫn khó thấy. **120 m/s** thì sống khoảng 5 frame, mà vẫn ngắn hơn khoảng cách giữa hai phát (0.1 s).
+
+**Texture VFX:** vệt đạn phải bay trong không gian 3D theo hướng bắn, nên VFX tải về chỉ dùng làm **ảnh dán lên tấm quad**. Phần bay do script lo. Nên chọn ảnh tĩnh, vệt nằm ngang, nền đen hoặc có alpha. Các chuỗi "bullet tracer" để dựng phim (vệt bay ngang qua khung hình) chỉ dùng được 1 khung. Gợi ý nguồn: Kenney Particle Pack (CC0), hoặc FX Elements / ActionVFX (xử lý EXR như 23.3).
+
+### 27.2 Cấu trúc
+```
+Weapon.fired(from, to, collider)                     ← không phải sửa weapon.gd
+  └─► TracerSpawner (Node, con của root scar_l)
+        • cứ tracer_every phát tạo 1 vệt, thả vào thế giới (không đi theo súng)
+              └─► Tracer (MeshInstance3D, scenes/effects/tracer.tscn)
+                    • QuadMesh 1×1 + ShaderMaterial (tracer.gdshader)
+                    • _process: đầu vệt bay tới `to`, đuôi đuổi theo → hết thì queue_free
+                    • signal arrived(position) khi đầu vệt chạm đích (dùng cho D4.4: tia lửa chỗ trúng)
+```
+
+### 27.3 Shader `assets/effects/shaders/tracer.gdshader`
+`render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, skip_vertex_transform`
+
+| Phần | Cách làm |
+|---|---|
+| Kéo dài tấm quad | `skip_vertex_transform`: shader tự tính toạ độ từng đỉnh. `VERTEX.y` (−0.5..0.5) nhân `tracer_length` dọc theo trục bay (−Z của node), `VERTEX.x` nhân `width` theo chiều ngang |
+| Billboard quanh trục bay | Chiều ngang = `cross(trục bay, hướng tới camera)`, nên mặt vệt luôn hướng về camera. Nhìn từ trên cao vẫn thấy rõ, không thành sợi chỉ |
+| `instance uniform float tracer_length` | Mỗi vệt dài một kiểu (co lại khi tới đích), nhưng **dùng chung một material**. Script đặt bằng `set_instance_shader_parameter()` |
+| Gradient (`use_texture` tắt) | `t = 1 − UV.y` (0 = đuôi, 1 = đầu). Lõi sáng ở giữa, mép mềm. Đuôi mờ dần theo `pow(t, tail_falloff)`, đầu bo tròn. Màu chuyển từ `tail_color` sang `head_color` |
+| Texture (`use_texture` bật) | Lấy mẫu `tracer_texture` tại `(t, UV.x)`, nhân `texture_tint`. Ảnh nằm ngang, **đầu vệt ở bên phải** |
+| Phát sáng | `blend_add` + `ALBEDO = màu × intensity` (> 1), nên Glow của scene làm vệt phát quang |
+
+### 27.4 Script
+**`scripts/effects/tracer.gd`** (class `Tracer`, gắn lên root `tracer.tscn`):
+
+| Phần | Làm gì |
+|---|---|
+| Export | `speed`, `length`, `head_start` 0.5 m (frame đầu đầu vệt đã ra trước nòng, không bị trống 1 frame) |
+| `_ready` | `physics_interpolation_mode = OFF`, vì vị trí đặt trong `_process`. `extra_cull_margin = length + 1`, vì shader kéo tấm quad 1×1 ra cả mét, không nới thì vệt bị cắt khi tâm node ra ngoài camera |
+| `launch(from, to)` | Lưu điểm đầu, hướng, khoảng cách |
+| `_update()` | `head = min(_traveled, distance)`, `tail = clamp(_traveled − length, 0, distance)`. Node đặt ở **giữa** head và tail, `−Z` theo hướng bay. `tracer_length = head − tail`. Head chạm đích thì `arrived.emit`. Tail chạm đích thì `queue_free()` |
+
+**`scripts/weapons/tracer_spawner.gd`** (class `TracerSpawner`, Node con của root súng):
+
+| Export | Mặc định | Ý nghĩa |
+|---|---|---|
+| `tracer_scene` | | `tracer.tscn` |
+| `tracer_every` | 1 | 1 = phát nào cũng có vệt; 3 = 1 trên 3 phát (giống đạn vạch thật). Phát đầu tiên luôn có vệt |
+| `speed` / `length` | 250 / 2 (SCAR-L đặt **120 / 3**) | Truyền vào từng vệt, nên mỗi súng có vệt riêng |
+| `min_distance` | 0.3 m | Điểm trúng sát nòng thì không vẽ |
+
+Cách nối giống `ShellEjector` và `MuzzleFlash`: `_find_weapon()` đi ngược cây node, rồi `fired.connect(...)`.
+
+### 27.5 Dựng scene
+**`scenes/effects/tracer.tscn`:**
+1. **Scene → New Scene → Other Node** → `MeshInstance3D` → đổi tên `Tracer`.
+2. **Mesh** = New **QuadMesh** (Size 1×1).
+3. **Material Override** = New **ShaderMaterial** → Shader = `tracer.gdshader`.
+4. **Cast Shadow** = Off.
+5. Gắn `tracer.gd` → **Ctrl+S**.
+
+**`scenes/weapons/scar_l.tscn`:**
+1. Chuột phải root `scar_l` → Add Child Node → `Node` → **`TracerSpawner`** → gắn `tracer_spawner.gd`.
+2. **Tracer Scene** = `tracer.tscn`, **Speed** `120`, **Length** `3`.
+3. Root `scar_l` → bỏ tick **Show Debug**, vì tia đỏ debug vẽ đè đúng lên đường bay của vệt.
+
+### 27.6 Thông số để chỉnh
+| Muốn | Chỉnh ở đâu |
+|---|---|
+| Vệt to / nhỏ hơn từ camera cao | Material của `tracer.tscn` → **Width** (mặc định 0.04, nên thử 0.06–0.08) |
+| Sáng / mờ hơn | **Intensity** (4–6) |
+| Đổi màu | **Head Color**, **Tail Color** |
+| Đuôi dài mờ từ từ / ngắn gắt | **Tail Falloff** nhỏ / lớn |
+| Vệt dài / ngắn, nhanh / chậm | `TracerSpawner` → **Length**, **Speed** (80–150 dễ thấy) |
+| Ít vệt hơn | `TracerSpawner` → **Tracer Every** |
+| Dùng ảnh VFX | Material → **Tracer Texture** = ảnh, tick **Use Texture**, chỉnh **Texture Tint** |
+
+Material nằm trong `tracer.tscn` và mọi vệt dùng chung, nên chỉnh một lần là áp cho tất cả.
+
+### 27.7 Kiểm tra (F6 `test_player.tscn`)
+| Thao tác | Mong đợi |
+|---|---|
+| Bắn 1 phát | Vệt trắng cam lao ra từ đầu nòng, trùng hướng chuột |
+| Bắn vào hộp | Vệt dừng ở mặt hộp, ngắn dần rồi biến mất |
+| Bắn ra chỗ trống | Vệt bay hết tầm rồi biến mất |
+| Giữ chuột trái | 10 vệt mỗi giây, mỗi lúc chỉ 1–2 vệt trên màn hình |
+| Tracer Every = 3 | Cứ 3 phát mới có 1 vệt |
+
+Số đo khi test: 10 phát → 10 vệt, đầu vệt dừng đúng điểm trúng (lệch 0 mm), không vệt nào sót lại sau 1 s.
+
+---
+
 ## Git và LFS
 
 ### `.gitattributes`
@@ -1520,6 +2452,39 @@ Blender tạo file `.blend1` mỗi lần lưu đè. Quy tắc LFS `*.blend` khô
 | Đi khi ngồi bị trượt chân | `crouch_speed` khác tốc độ clip | Đặt 1.95 m/s (đo được 1.96) |
 | Chuyển idle ↔ đi thấy người nhô lên | Clip idle và walk khác độ cao hông | Xem 19.7 |
 
+
+### Vũ khí và hiệu ứng
+| Triệu chứng | Nguyên nhân | Cách sửa |
+|---|---|---|
+| Label hiện `no weapon` | Chưa gắn `weapon.gd` vào root `scar_l.tscn`, hoặc chưa gán Weapon Socket | 22.3, 21.3 |
+| Godot báo `Weapon` / `WeaponData` / `MuzzleFlash` not declared | Chưa quét class mới | Chuyển sang cửa sổ Godot, hoặc Project → Reload Current Project |
+| Tia ngắm / đạn trúng chính nhân vật | Nhân vật ở layer 1 cùng sàn | `SwatCharacter`: Layer 2, Mask 1 + 3 (22.4) |
+| Không thấy lửa khi bắn dù lửa có chạy | Sàn trắng: Blend Add cộng sáng lên nền trắng thì vẫn trắng | Sàn tối `383838` (23.7) |
+| Lửa luôn hiện, không chớp | Scene lửa chưa gắn `muzzle_flash.gd`, hoặc không nằm dưới node Weapon | 23.5. Output có cảnh báo `không nằm dưới node Weapon nào` |
+| F6 báo `referenced non-existent resource` với tên file cũ | Đổi tên file, bảng UID trên đĩa còn tên cũ | Project → Reload Current Project (23.4) |
+| Mọi đám khói nhảy khung giống nhau | Material khói chưa Local to Scene, hoặc gán trong PlaneMesh | Gán ở Material Override + Local to Scene (23.5) |
+| Backdrop Compositor trống khi đọc chuỗi EXR | Start Frame = 1001 trong khi timeline ở khung 1 | Start 1, Offset 1000 (23.3) |
+| Tên ảnh trong Blender thành `…<UDIM>.exr` | Blender hiểu đuôi 1001 là số ô UDIM | Bỏ tick UDIM Tiles trong hộp thoại Open (23.3) |
+| Màu lửa / khói xuất ra bị lệch | Color Space của node Image là Linear Rec.709 | Đặt **ACEScg** (chọn lại mỗi lần mở file) |
+| Render Animation tạo thêm thư mục con `smoke_side_` | Output path kết thúc bằng `\` | Bỏ dấu `\` ở cuối, hoặc dùng tiền tố tên file (23.3) |
+| Vỏ đạn kẹt lơ lửng ở cửa nhả vỏ, đi theo súng mãi | Clip lưu trong library có tên → tên thật là `weapons/eject`; hoặc clip đang Loop | `eject_animation` = `weapons/eject`, Loop tắt (24.5) |
+| Khoá nòng đứng im, vỏ vẫn văng | `Fire Animation` thiếu tên library | `weapons_fire/fire` (24.6) |
+| Root vỏ đạn tự nhảy khỏi (0, 0, 0) mỗi lần lưu | Clip RESET ghi vị trí sai + Reset On Save | Xoá clip RESET, đưa root về 0, tắt Reset On Save (24.5) |
+| Vỏ đạn lún vào sàn, rung mãi | Godot Physics không giữ được vật cỡ 1 cm | Physics Engine = Jolt (24.8) |
+| Vỏ để lại vệt kéo lúc rời súng | Đổi cha mà không reset nội suy | `reset_physics_interpolation()` sau `reparent` (24.7) |
+| Bấm R: thân trên nạp nhưng bị cắt ở 75% | `reload_animation` sai tên → tốc độ 1.0 | `reload/reload` (25.6) |
+| Đổi sang BlendTree xong nhân vật đứng đơ | Đường dẫn tham số thiếu `StateMachine/` | Cập nhật 5 hằng số (25.5) |
+| Nạp đạn mà chân cũng diễn clip nạp | Filter của OneShot chưa bật | Kiểm tra cảnh báo `chưa có OneShot 'Reload'` ở Output (25.6) |
+| Không thấy băng trong tay trái | Không có node tên đúng `MagSocket` dưới xương LeftHand | 25.7. Output có cảnh báo `không tìm thấy 'MagSocket'` |
+| Giữ chuột phải mà súng không giơ lên | Thiếu action `aim`, hoặc node `Aim` / `AimPose` sai tên (vd thừa dấu cách) | 26.2, 26.3. Output có cảnh báo `chưa có node 'Aim'` |
+| Đứng yên ngắm mà súng vẫn lắc qua lại | Thiếu `AimStance`: hông của clip idle xoay ±45° kéo cả thân trên | 26.3 |
+| Thêm node trong BlendTree xong toàn bộ animation đứng hình | Một node nối ra hai chỗ (`output == p_output_node`) hoặc còn cổng chưa nối | Mỗi Blend2 dùng một node clip riêng (26.3) |
+| Bấm chuột trái có độ trễ trước phát đầu | Đúng thiết kế: giơ súng xong mới bắn | Giảm `aim_raise_time` / `fire_aim_threshold`, hoặc tắt `aim_on_fire` (26.7) |
+| Nòng lệch tia đạn khi ngắm | `AimCorrectionModifier` chưa chạy | Godot chưa quét class mới: Project → Reload Current Project. Thứ tự modifier phải là Twist → Lean → AimCorrection → LeftHandIK (26.6) |
+| Súng giật khi chuột lướt sát người | Điểm ngắm quá gần nòng | Tăng `min_distance` (26.7) |
+| Không thấy vệt đạn | Tia đỏ debug của súng vẽ đè lên; hoặc vệt bay quá nhanh (250 m/s ở 8 m chỉ sống 2 frame) | `scar_l` → bỏ tick Show Debug; `TracerSpawner` → Speed 120, Length 3 (27.5, 27.6) |
+| Vệt đạn bị mất khi gần mép màn hình | Shader kéo quad 1×1 ra cả mét, Godot cắt theo kích thước gốc | `extra_cull_margin` trong `tracer.gd` (27.4) |
+
 ---
 
 ## Lộ trình
@@ -1530,7 +2495,7 @@ Blender tạo file `.blend1` mỗi lần lưu đè. Quy tắc LFS `*.blend` khô
 | 1 | Pipeline animation: idle, walk 8 hướng, sprint 8 hướng, turn trái/phải, In Place + đưa về tâm, 1 BoneMap, library `locomotion`, script Blender (batch import) | ✅ |
 | 2 | Scene nhân vật: `swat_character.tscn`, AnimationTree (BlendSpace2D), `humanoid_character.gd`, scene test | ✅ |
 | 3 | Điều khiển người chơi: ngắm theo chuột, camera đi theo, WASD theo camera, xoay thân trên (`SpineTwistModifier`), xoay tại chỗ theo Spine (Turn 90/180, BlendSpace1D `TurnInPlace`, curve góc Spine), sprint 8 hướng (Shift), camera mượt (Physics Interpolation), ngồi (C: idle, đi 8 hướng, xoay 90/180, library `crouch`), nghiêng người (Q / E, `LeanModifier`) | ✅ |
-| 4 | Vũ khí: model SCAR-L chuẩn hoá ✅, gắn vào tay (`BoneAttachment3D`) ✅, IK tay trái + ngón tay nắm súng (`LeftHandIKModifier`, xem trước trong editor) ✅, súng theo thân + IK 2 tay, `WeaponData`, bắn hitscan, nạp đạn, hiệu ứng | 🔄 Đang làm |
+| 4 | Vũ khí: model SCAR-L chuẩn hoá ✅, gắn vào tay (`BoneAttachment3D`) ✅, IK tay trái + ngón tay nắm súng (`LeftHandIKModifier`, xem trước trong editor) ✅, `WeaponData` + bắn hitscan (D1–D2) ✅, lửa đầu nòng + khói từ VFX EXR (D4.2) ✅, vỏ đạn văng ra animation + physics, khoá nòng giật ✅, nạp đạn: logic, OneShot thân trên, băng rơi / băng trong tay (R1–R5) ✅, tư thế ngắm (chuột phải Hold / Toggle, tự giơ súng khi bắn, `AimStance` cả người khi đứng yên) + chỉnh nòng thẳng hàng đường đạn (`AimCorrectionModifier`) (D5) ✅, nạp khi rỗng + kéo khoá nòng (R6), HUD đạn (R7), vệt đạn: shader billboard quanh trục, chừa ô texture VFX (D4.3) ✅, signal normal (D4.1), tia lửa chỗ trúng, âm thanh, rung camera, tâm ngắm (D4.4–D4.7), mục tiêu + sát thương (D3), toả đạn / giật (D6) | 🔄 Đang làm |
 | 5 | Chiến đấu: máu, hitbox/hurtbox, animation thân trên (bắn, nạp đạn, trúng đạn, chết) | ⬜ |
 | 6 | Kẻ địch: Navigation, AI (dùng lại `HumanoidCharacter`, chỉ thay controller) | ⬜ |
 | 7 | Vòng lặp game: wave, HUD, menu | ⬜ |

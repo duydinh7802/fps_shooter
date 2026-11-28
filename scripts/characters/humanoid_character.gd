@@ -33,6 +33,15 @@ extends CharacterBody3D
 ## Node WeaponSocket (dưới RightHandAttachment). Tay trái sẽ bám vào Empty "LeftHandGrip" của súng bên trong nó
 @export var weapon_socket: Node3D
 @export var left_hand_ik := true      ## tắt để xem tay trái theo animation gốc
+@export var reload_animation := &"rifle_upper/reload"   ## clip nạp đạn (dùng để tính tốc độ phát)
+@export var ik_fade_time := 0.2                         ## giây tắt / bật IK tay trái khi nạp
+
+@export_group("Aim")
+@export var aim_raise_time := 0.15      ## giây giơ súng từ tư thế hạ lên tư thế ngắm (hạ xuống cũng vậy)
+@export var aim_on_fire := true         ## bóp cò khi chưa ngắm → tự giơ súng, giơ xong mới bắn
+@export var aim_hold_after_fire := 0.6  ## giây giữ tư thế ngắm sau khi thả cò (khi súng tự giơ lên)
+@export_range(0.0, 1.0, 0.05) var fire_aim_threshold := 0.9  ## súng giơ được bấy nhiêu phần thì cho bắn
+@export var aim_stance_time := 0.25     ## giây chuyển chân / hông giữa clip idle và tư thế ngắm khi đứng yên
 
 @export_group("Debug")
 @export var show_debug := true        ## mũi tên ngắm (đỏ), mũi tên chân (xanh), chữ thông số
@@ -49,7 +58,17 @@ var is_crouching := false
 var lean_input := Vector3.ZERO
 ## Nghiêng hiện tại trong thế giới (đã làm mượt): hướng = phía đầu ngả về, độ dài = góc (radian)
 var lean := Vector3.ZERO
-
+## Đang bóp cò (controller gán)
+var trigger := false
+## Điểm ngắm trong thế giới, và có bắn thẳng vào nó không (controller gán, xem Weapon._shot_direction)
+var aim_point := Vector3.ZERO
+var aim_at_point := false
+## Súng đang cầm, tìm trong weapon_socket lúc _ready
+var weapon: Weapon
+## Controller / AI bật khi muốn ngắm (chuột phải: giữ hoặc bật / tắt)
+var is_aiming := false
+## 0 = súng hạ, 1 = đang ngắm. HUD / tâm ngắm đọc được
+var aim_amount := 0.0
 ## Góc ngắm (radian), tính từ aim_direction
 var aim_yaw := 0.0
 ## Độ lệch của hướng ngắm so với thân (radian, đã giới hạn). Dương: ngắm lệch sang trái thân
@@ -57,11 +76,16 @@ var twist := 0.0
 ## true khi đang xoay chân tại chỗ (đứng yên mà lệch quá max_twist_angle)
 var is_turning := false
 
-const BLEND_PATH := &"parameters/Locomotion/blend_position"
-const PLAYBACK_PATH := &"parameters/playback"
-const TURN_BLEND_PATH := &"parameters/TurnInPlace/blend_position"
-const CROUCH_BLEND_PATH := &"parameters/Crouch/blend_position"
-const CROUCH_TURN_BLEND_PATH := &"parameters/CrouchTurn/blend_position"
+const BLEND_PATH := &"parameters/StateMachine/Locomotion/blend_position"
+const PLAYBACK_PATH := &"parameters/StateMachine/playback"
+const TURN_BLEND_PATH := &"parameters/StateMachine/TurnInPlace/blend_position"
+const CROUCH_BLEND_PATH := &"parameters/StateMachine/Crouch/blend_position"
+const CROUCH_TURN_BLEND_PATH := &"parameters/StateMachine/CrouchTurn/blend_position"
+const RELOAD_REQUEST_PATH := &"parameters/Reload/request"   ## OneShot thân trên
+const RELOAD_SPEED_PATH := &"parameters/ReloadSpeed/scale"  ## TimeScale: co giãn clip cho vừa thời gian nạp
+const AIM_BLEND_PATH := &"parameters/Aim/blend_amount"      ## Blend2 thân trên: 0 hạ súng, 1 tư thế ngắm
+const AIM_STANCE_PATH := &"parameters/AimStance/blend_amount"  ## Blend2 cả người: đứng yên ngắm thì hông không lắc theo idle
+const UPPER_BODY_NODES: Array[StringName] = [&"Aim", &"Reload"]  ## node chỉ tác động lên thân trên
 const YAW_TRACK := ^"TurnYaw"     ## tên Empty trong Blender = tên track trong animation _yaw.res
 const YAW_SAMPLE_FPS := 30.0      ## Mixamo 30 frame/giây
 
@@ -75,6 +99,10 @@ var _over_threshold_time := 0.0
 var _spine_twist: SpineTwistModifier
 var _lean_modifier: LeanModifier
 var _left_hand_ik: LeftHandIKModifier
+var _aim_correction: AimCorrectionModifier
+var _ik_tween: Tween
+var _fire_aim_timer := 0.0    ## còn bao lâu giữ tư thế ngắm sau khi thả cò
+var _aim_stance := 0.0        ## 1 = đang đứng yên (không đi, không ngồi, không xoay chân)
 var _aim_arrow: MeshInstance3D
 var _body_arrow: MeshInstance3D
 var _debug_label: Label3D
@@ -95,6 +123,9 @@ func _ready() -> void:
 	# Thêm SAU twist: modifier chạy theo thứ tự node con → vặn theo chuột trước, nghiêng sau
 	_lean_modifier = LeanModifier.new()
 	skeleton.add_child(_lean_modifier)
+	# Sau nghiêng: chỉnh nòng cho chĩa đúng hướng đạn bay (IK tay trái dời xuống cuối ngay dưới đây)
+	_aim_correction = AimCorrectionModifier.new()
+	skeleton.add_child(_aim_correction)
 	# IK tay trái: dùng node có sẵn trong scene (để xem trước trong editor), không có thì tạo mới.
 	for child in skeleton.get_children():
 		if child is LeftHandIKModifier:
@@ -111,6 +142,17 @@ func _ready() -> void:
 		_left_hand_ik.target = weapon_socket.find_child("LeftHandGrip", true, false)
 	if _left_hand_ik.target == null:
 		push_warning("%s: chưa gán Weapon Socket (hoặc súng không có LeftHandGrip) → tay trái không bám súng" % name)
+	if weapon_socket != null:
+		for child in weapon_socket.get_children():
+			if child is Weapon:
+				weapon = child
+	if weapon != null:
+		weapon.owner_body = self     # tia đạn bỏ qua thân mình + dùng để chống bắn xuyên tường
+		_aim_correction.muzzle = weapon.find_child("Muzzle", true, false)
+		weapon.reload_started.connect(_on_reload_started)
+		weapon.reload_finished.connect(_on_reload_ended)
+		weapon.reload_cancelled.connect(_on_reload_ended)
+	_setup_upper_body_filter()
 	_turn_curves.assign(turn_curves)
 	if _turn_curves.is_empty():
 		push_warning("%s: chưa gán Turn Curves → đứng yên sẽ không xoay chân, chỉ vặn thân trên" % name)
@@ -127,6 +169,8 @@ func _physics_process(delta: float) -> void:
 	_update_animation(delta)
 	_update_spine_twist(delta)
 	_update_lean(delta)
+	_update_aim(delta)
+	_update_weapon()
 	_update_debug()
 
 
@@ -276,6 +320,108 @@ func _update_lean(delta: float) -> void:
 	lean = lean.lerp(target, clampf(lean_smoothing * delta, 0.0, 1.0))
 	_lean_modifier.lean = lean
 
+## Nạp đạn (controller / AI gọi). Trả về true nếu bắt đầu nạp
+func reload() -> bool:
+	return weapon != null and weapon.reload()
+
+func _is_sprinting() -> bool:
+	return is_running and Vector2(velocity.x, velocity.z).length() > walk_speed
+
+
+## Tư thế ngắm: giơ súng khi đang ngắm, hoặc khi bóp cò (aim_on_fire). Chạy / nạp đạn thì hạ súng.
+func _update_aim(delta: float) -> void:
+	if trigger and aim_on_fire:
+		_fire_aim_timer = aim_hold_after_fire
+	else:
+		_fire_aim_timer = maxf(_fire_aim_timer - delta, 0.0)
+	var reloading := weapon != null and weapon.is_reloading
+	var want := (is_aiming or _fire_aim_timer > 0.0) and not _is_sprinting() and not reloading
+	aim_amount = move_toward(aim_amount, 1.0 if want else 0.0, delta / maxf(aim_raise_time, 0.01))
+	var aim_weight := smoothstep(0.0, 1.0, aim_amount)                # chậm ở hai đầu, nhanh ở giữa
+	anim_tree.set(AIM_BLEND_PATH, aim_weight)
+	_aim_correction.weight = aim_weight          # súng hạ thì không chỉnh nòng
+	_aim_correction.aim_point = aim_point
+	_aim_correction.aim_at_point = aim_at_point
+	# Đứng yên: clip idle xoay hông qua lại → dùng tư thế ngắm cho CẢ NGƯỜI (cả hông và chân).
+	# Đi / ngồi / xoay chân tại chỗ: chân theo state machine, chỉ thân trên ngắm.
+	var still := Vector2(velocity.x, velocity.z).length() < moving_threshold
+	var standing_still := still and _anim_state == &"Locomotion" and not is_crouching and not is_turning
+	_aim_stance = move_toward(_aim_stance, 1.0 if standing_still else 0.0, delta / maxf(aim_stance_time, 0.01))
+	anim_tree.set(AIM_STANCE_PATH, aim_weight * smoothstep(0.0, 1.0, _aim_stance))
+
+
+## Truyền lệnh cho súng. Đang sprint thì không cho bắn; bật aim_on_fire thì phải giơ súng xong mới bắn.
+func _update_weapon() -> void:
+	if weapon == null:
+		return
+	var sprinting := _is_sprinting()
+	if sprinting and weapon.is_reloading:
+		weapon.cancel_reload()           # chạy = hạ súng → huỷ nạp (đạn không đổi)
+	var raised := not aim_on_fire or aim_amount >= fire_aim_threshold
+	weapon.can_fire = not sprinting and raised
+	weapon.trigger = trigger
+	weapon.aim_point = aim_point
+	weapon.aim_at_point = aim_at_point
+	weapon.fallback_direction = aim_direction
+
+
+func _weapon_debug_text() -> String:
+	if weapon == null or weapon.data == null:
+		return "no weapon"
+	var text := "ammo %d/%d | %d" % [weapon.ammo, weapon.data.magazine_size, weapon.reserve]
+	if weapon.is_reloading:
+		text += "  RELOAD %.1fs" % weapon.reload_time_left
+	elif _is_sprinting():
+		text += "  (sprint)"
+	elif aim_amount > 0.0:
+		text += "  AIM %d%%" % roundi(aim_amount * 100.0)
+	return text
+
+# ---------- Nạp đạn: lớp thân trên ----------
+
+## OneShot "Reload" chỉ tác động lên Spine và mọi xương con (lưng, vai, tay, ngón, cổ, đầu).
+## Hông và chân vẫn theo state machine → vừa đi / ngồi / xoay vừa thay băng.
+## "Aim" và "Reload" chỉ tác động lên Spine và mọi xương con (lưng, vai, tay, ngón, cổ, đầu).
+## Hông và chân vẫn theo state machine → vừa đi / ngồi / xoay vừa ngắm, vừa thay băng.
+func _setup_upper_body_filter() -> void:
+	var blend_tree := anim_tree.tree_root as AnimationNodeBlendTree
+	if blend_tree == null:
+		return
+	var spine := skeleton.find_bone(&"Spine")
+	for node_name in UPPER_BODY_NODES:
+		if not blend_tree.has_node(node_name):
+			push_warning("%s: AnimationTree chưa có node '%s' (lớp thân trên)" % [name, node_name])
+			continue
+		var node := blend_tree.get_node(node_name)
+		node.filter_enabled = true
+		for bone in skeleton.get_bone_count():
+			var b := bone                               # đi ngược lên cha xem có gặp Spine không
+			while b >= 0 and b != spine:
+				b = skeleton.get_bone_parent(b)
+			node.set_filter_path(NodePath("%GeneralSkeleton:" + skeleton.get_bone_name(bone)), b == spine)
+
+func _on_reload_started(duration: float) -> void:
+	# Co giãn clip cho vừa thời gian nạp của súng (clip 3.3 s, SCAR-L 2.5 s → phát nhanh 1.33 lần)
+	var player := anim_tree.get_node(anim_tree.anim_player) as AnimationPlayer
+	var clip: Animation = player.get_animation(reload_animation) if player.has_animation(reload_animation) else null
+	anim_tree.set(RELOAD_SPEED_PATH, clip.length / duration if clip != null and duration > 0.0 else 1.0)
+	anim_tree.set(RELOAD_REQUEST_PATH, AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_fade_left_hand_ik(0.0)                             # tay trái rời ốp súng, đi theo clip (lấy băng)
+
+
+func _on_reload_ended() -> void:
+	anim_tree.set(RELOAD_REQUEST_PATH, AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+	_fade_left_hand_ik(1.0)                             # tay trái về lại ốp súng
+
+
+## Tắt / bật IK tay trái mượt bằng `influence` (1 = bám súng, 0 = theo animation)
+func _fade_left_hand_ik(target: float) -> void:
+	if _left_hand_ik == null:
+		return
+	if _ik_tween != null:
+		_ik_tween.kill()
+	_ik_tween = create_tween()
+	_ik_tween.tween_property(_left_hand_ik, "influence", target, ik_fade_time)
 
 # ---------- Debug ----------
 
@@ -319,6 +465,7 @@ func _update_debug() -> void:
 	_place_arrow(_aim_arrow, aim_yaw, 1.3)       # đỏ: hướng ngắm (ngang ngực)
 	_place_arrow(_body_arrow, rotation.y, 0.15)  # xanh: hướng chân (sát sàn)
 	_debug_label.global_position = global_position + Vector3.UP * 2.1
-	_debug_label.text = "body %4d°  aim %4d°\ntwist %+4d°  lean %2d°  %s" % [
+	_debug_label.text = "body %4d°  aim %4d°\ntwist %+4d°  lean %2d°  %s\n%s" % [
 		roundi(rad_to_deg(rotation.y)), roundi(rad_to_deg(aim_yaw)),
-		roundi(rad_to_deg(twist)), roundi(rad_to_deg(lean.length())), _playback.get_current_node()]
+		roundi(rad_to_deg(twist)), roundi(rad_to_deg(lean.length())), _playback.get_current_node(),
+		_weapon_debug_text()]

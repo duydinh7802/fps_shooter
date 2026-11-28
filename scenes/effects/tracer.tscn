@@ -1,0 +1,23 @@
+[gd_scene load_steps=5 format=3 uid="uid://dumlcxj1qkniu"]
+
+[ext_resource type="Shader" uid="uid://fbw2lx0swunb" path="res://assets/effects/shaders/tracer.gdshader" id="1_lgt2r"]
+[ext_resource type="Script" uid="uid://c25leqachvc4c" path="res://scripts/effects/tracer.gd" id="2_bp1ns"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_bp1ns"]
+render_priority = 0
+shader = ExtResource("1_lgt2r")
+shader_parameter/width = 0.04
+shader_parameter/head_color = Color(1, 0.95, 0.8, 1)
+shader_parameter/tail_color = Color(1, 0.5, 0.15, 1)
+shader_parameter/intensity = 4.0
+shader_parameter/tail_falloff = 1.5
+shader_parameter/use_texture = false
+shader_parameter/texture_tint = Color(1, 1, 1, 1)
+
+[sub_resource type="QuadMesh" id="QuadMesh_tvat8"]
+
+[node name="Tracer" type="MeshInstance3D"]
+material_override = SubResource("ShaderMaterial_bp1ns")
+cast_shadow = 0
+mesh = SubResource("QuadMesh_tvat8")
+script = ExtResource("2_bp1ns")
