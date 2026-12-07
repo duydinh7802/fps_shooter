@@ -1,0 +1,38 @@
+[gd_scene load_steps=6 format=3 uid="uid://fmg0e567oqae"]
+
+[ext_resource type="PackedScene" uid="uid://cr7illfalner4" path="res://scenes/humanoid/swat/swat.tscn" id="1_swat"]
+[ext_resource type="Script" uid="uid://dxlkch1t0dcip" path="res://scripts/controllers/player_controller.gd" id="3_pc"]
+[ext_resource type="Resource" uid="uid://ctym51tysdfnx" path="res://resources/swat/police_swat.tres" id="4_police"]
+
+[sub_resource type="Environment" id="Environment_test"]
+background_mode = 1
+background_color = Color(0.3, 0.32, 0.36, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.6, 0.6, 0.65, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(20, 20)
+
+[node name="TestHumanoid" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_test")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866, -0.354, 0.354, 0, 0.707, 0.707, -0.5, -0.612, 0.612, 0, 5, 0)
+shadow_enabled = true
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_floor")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.7651457, 0.6438572, 0, -0.6438572, 0.7651457, 0, 2.2987843, 2.684538)
+current = true
+
+[node name="Swat" parent="." instance=ExtResource("1_swat")]
+profile = ExtResource("4_police")
+max_head_yaw = 1.2217304763960306
+
+[node name="PlayerController" type="Node" parent="Swat" node_paths=PackedStringArray("camera")]
+script = ExtResource("3_pc")
+camera = NodePath("../../Camera3D")

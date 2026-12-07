@@ -1,0 +1,10 @@
+[gd_scene load_steps=4 format=3 uid="uid://cr7illfalner4"]
+
+[ext_resource type="PackedScene" uid="uid://b5xjqqleibdjn" path="res://scenes/humanoid/humanoid.tscn" id="1_rbcqw"]
+[ext_resource type="Script" uid="uid://dfuv71nl5iq80" path="res://scripts/humanoid/swat/swat.gd" id="2_jy51j"]
+[ext_resource type="PackedScene" uid="uid://o6jl2ul1iph0" path="res://assets/models/swat/default_swat.blend" id="3_model"]
+
+[node name="Swat" instance=ExtResource("1_rbcqw")]
+script = ExtResource("2_jy51j")
+
+[node name="default_swat" parent="Visual" instance=ExtResource("3_model")]

@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="SwatProfile" load_steps=3 format=3 uid="uid://ctym51tysdfnx"]
+
+[ext_resource type="Script" uid="uid://ju1nyesqc48j" path="res://scripts/humanoid/swat/swat_profile.gd" id="1_prof"]
+[ext_resource type="PackedScene" uid="uid://befs1y5g6mjbq" path="res://assets/models/swat/police_swat.blend" id="2_model"]
+
+[resource]
+script = ExtResource("1_prof")
+display_name = "Police"
+model_scene = ExtResource("2_model")
